@@ -1,0 +1,214 @@
+.canvas {
+	flex: 1;
+	position: relative;
+	overflow: hidden;
+	background-color: var(--bg-sunken);
+	background-image: radial-gradient(
+		circle,
+		var(--slate-300) 1px,
+		transparent 1px
+	);
+	background-size: 20px 20px;
+}
+
+.emptyCanvas {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	height: 100%;
+	gap: var(--space-4);
+	color: var(--slate-400);
+}
+
+.createBtn {
+	padding: var(--space-2) var(--space-4);
+	border: 1px solid var(--coral-400);
+	border-radius: var(--radius-md);
+	background: var(--coral-500);
+	font-size: var(--text-sm);
+	color: white;
+	cursor: pointer;
+	transition: all var(--transition-fast);
+}
+
+.createBtn:hover {
+	background: var(--coral-600);
+}
+
+.fab {
+	position: absolute;
+	bottom: var(--space-4);
+	right: var(--space-4);
+	width: 48px;
+	height: 48px;
+	border-radius: 50%;
+	border: none;
+	background: var(--coral-500);
+	color: white;
+	font-size: var(--text-xl);
+	box-shadow: var(--shadow-lg);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	z-index: 10;
+}
+
+.fab:hover {
+	background: var(--coral-600);
+	transform: scale(1.05);
+}
+
+/* Slice Node Styles */
+.slice-node {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 90px;
+	height: 60px;
+	padding: var(--space-2);
+	background: var(--bg-elevated);
+	border: 1px solid var(--border-default);
+	border-radius: var(--radius-md);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+	position: relative;
+}
+
+.slice-node:hover {
+	border-color: var(--line-color, var(--coral-400));
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.slice-node--junction {
+	background: linear-gradient(135deg, var(--bg-elevated), var(--violet-50));
+	border-color: var(--violet-300);
+}
+
+.slice-node--junction:hover {
+	border-color: var(--violet-400);
+}
+
+.slice-node__content {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	width: 100%;
+	gap: 2px;
+}
+
+.slice-node__junction-badge {
+	position: absolute;
+	top: 2px;
+	right: 4px;
+	font-size: var(--text-xs);
+	color: var(--violet-500);
+}
+
+.slice-node__title {
+	display: block;
+	font-size: var(--text-sm);
+	font-weight: 500;
+	color: var(--slate-700);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 100%;
+}
+
+.slice-node__meta {
+	display: block;
+	font-size: var(--text-xs);
+	color: var(--slate-500);
+}
+
+.slice-node__handle {
+	width: 8px;
+	height: 8px;
+	background: var(--line-color, var(--coral-400));
+	border: 2px solid var(--bg-elevated);
+}
+
+/* Line Label Node Styles */
+.line-label-node {
+	display: flex;
+	width: 140px;
+	height: 60px;
+	padding: var(--space-2) var(--space-3);
+	background: var(--bg-elevated);
+	border: none;
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	position: relative;
+	overflow: hidden;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+
+.line-label-node:hover {
+	background: var(--slate-50);
+}
+
+.line-label-node--active {
+	background: var(--slate-100);
+}
+
+.line-label-node__color-bar {
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 3px;
+	background: var(--line-color, var(--slate-400));
+}
+
+.line-label-node__content {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 2px;
+	padding-left: var(--space-2);
+}
+
+.line-label-node__name {
+	font-size: var(--text-sm);
+	font-weight: 500;
+	color: var(--slate-700);
+}
+
+.line-label-node__type {
+	font-size: var(--text-xs);
+	color: var(--slate-500);
+}
+
+.line-label-node__orphan-tag {
+	font-size: var(--text-xs);
+	color: var(--amber-600);
+	background: var(--amber-100);
+	padding: 2px 4px;
+	border-radius: var(--radius-sm);
+}
+
+/* Dark mode adjustments */
+@media (prefers-color-scheme: dark) {
+	.canvas {
+		background-image: radial-gradient(
+			circle,
+			var(--slate-600) 1px,
+			transparent 1px
+		);
+	}
+
+	.slice-node:hover,
+	.line-label-node:hover {
+		border-color: var(--line-color, var(--coral-400));
+	}
+
+	.line-label-node:hover {
+		background: var(--slate-700);
+	}
+
+	.line-label-node--active {
+		background: var(--slate-600);
+	}
+}

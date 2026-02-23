@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import type { ReactNode, ID } from 'react';
-import type { CanvasViewMode } from '../../types/outline';
+import type { ReactNode } from 'react';
+import type { ID, CanvasViewMode } from '../../types/outline';
 import { useOutlineState } from '../../hooks/useOutlineState';
 import { OutlineProvider } from './OutlineContext';
 import useOutline from './useOutline';
+import { FlowCanvas } from './components/FlowCanvas';
 import styles from './OutlineView.module.css';
 
 export interface OutlineViewProps {
@@ -22,7 +23,7 @@ export function OutlineView({ storyId }: OutlineViewProps) {
           <LeftPanel />
           <div className={styles.center}>
             <CanvasToolbar />
-            <Canvas />
+            <FlowCanvas />
           </div>
           <RightPanel />
         </div>
@@ -300,121 +301,6 @@ function CanvasToolbar() {
         </button>
       </div>
       <span className={styles.hint}>滚轮缩放 · 拖动平移</span>
-    </div>
-  );
-}
-
-function Canvas() {
-  const { draft, viewState, focusLine, setActiveLine, updateViewState, createMainLine } = useOutline();
-
-  const lines = Object.values(draft.lines).sort((a, b) => {
-    if (a.type === 'MAIN' && b.type !== 'MAIN') return -1;
-    if (a.type !== 'MAIN' && b.type === 'MAIN') return 1;
-    return a.createdAt.localeCompare(b.createdAt);
-  });
-
-  const handleLineClick = (lineId: ID) => {
-    setActiveLine(lineId);
-    focusLine(lineId);
-    updateViewState({ editZoneOpen: true, rightPanelOpen: true });
-  };
-
-  const handleCreateFirstLine = () => {
-    const colors = ['#E57373', '#64B5F6', '#81C784', '#FFD54F', '#BA68C8', '#4DD0E1'];
-    const randomColor = colors[Math.floor(Math.random() * colors.length)];
-    const line = createMainLine('新主线', randomColor);
-    setActiveLine(line.id);
-    updateViewState({ editZoneOpen: true });
-  };
-
-  return (
-    <div className={styles.canvas}>
-      <div className={styles.canvasContent} style={{ transform: `scale(${viewState.canvasZoom})` }}>
-        {lines.length === 0 && (
-          <div className={styles.emptyCanvas}>
-            <p>暂无故事线</p>
-            <button type="button" className={styles.createBtn} onClick={handleCreateFirstLine}>
-              创建第一条主线
-            </button>
-          </div>
-        )}
-        {lines.map((line) => (
-          <button
-            type="button"
-            key={line.id}
-            className={`${styles.lineRow} ${styles.lineRowBtn} ${viewState.activeContext.activeLineId === line.id ? styles.activeLine : ''}`}
-            onClick={() => handleLineClick(line.id)}
-          >
-            <div
-              className={styles.lineLabel}
-              style={{ borderLeftColor: line.color }}
-            >
-              <span className={styles.lineName}>{line.name}</span>
-              <span className={styles.lineType}>
-                {line.type === 'MAIN' ? '主线' : '支线'}
-              </span>
-              {line.isOrphan && (
-                <span className={styles.orphanTag}>⚠ 孤儿</span>
-              )}
-            </div>
-            <div className={styles.lineContent}>
-              <LineSlices lineId={line.id} />
-            </div>
-          </button>
-        ))}
-      </div>
-      <button type="button" className={styles.fab} title="新建切片">
-        +
-      </button>
-    </div>
-  );
-}
-
-interface LineSlicesProps {
-  lineId: ID;
-}
-
-function LineSlices({ lineId }: LineSlicesProps) {
-  const { draft, focusSlice, updateViewState } = useOutline();
-
-  const refs = Object.values(draft.lineSliceRefs)
-    .filter((ref) => ref.lineId === lineId)
-    .sort((a, b) => a.position - b.position);
-
-  if (refs.length === 0) {
-    return <div className={styles.emptyLine}>点击 + 添加切片</div>;
-  }
-
-  const handleSliceClick = (sliceId: ID) => {
-    focusSlice(sliceId);
-    updateViewState({ rightPanelOpen: true });
-  };
-
-  return (
-    <div className={styles.slicesRow}>
-      {refs.map((ref) => {
-        const slice = draft.slices[ref.sliceId];
-        if (!slice) return null;
-        const isJunction = Boolean(ref.junctionSegmentId);
-
-        return (
-          <button
-            type="button"
-            key={ref.id}
-            className={`${styles.sliceCard} ${styles.sliceCardBtn} ${isJunction ? styles.junctionSlice : ''}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              handleSliceClick(ref.sliceId);
-            }}
-          >
-            {isJunction && <span className={styles.junctionBadge}>⇌</span>}
-            <span className={styles.sliceTitle}>{slice.title}</span>
-            {slice.narrativeTime && (
-              <span className={styles.sliceMeta}>{slice.narrativeTime}</span>
-            )}
-          </button>
-        );
-      })}
     </div>
   );
 }
