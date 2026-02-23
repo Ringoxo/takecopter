@@ -1,62 +1,57 @@
 import type { ReactNode } from 'react';
 import type { ID, OutlineDraft, OutlineViewState } from '../../types/outline';
+import { useOutlineState } from '../../hooks/useOutlineState';
 import styles from './OutlineView.module.css';
 
 export interface OutlineViewProps {
   storyId: ID;
-  draft: OutlineDraft;
-  viewState: OutlineViewState;
-  onViewStateChange: (updates: Partial<OutlineViewState>) => void;
-  onDraftChange: (draft: OutlineDraft) => void;
   children?: ReactNode;
 }
 
-export function OutlineView({
-  storyId,
-  draft,
-  viewState,
-  onViewStateChange,
-  onDraftChange,
-}: OutlineViewProps) {
+export function OutlineView({ storyId }: OutlineViewProps) {
+  const { draft, viewState, updateViewState, setDraft } = useOutlineState({
+    storyId,
+  });
+
   return (
     <div className={styles.container}>
       <TopBar
         storyId={storyId}
         draft={draft}
         viewState={viewState}
-        onViewStateChange={onViewStateChange}
+        onViewStateChange={updateViewState}
       />
       <div className={styles.main}>
         <LeftPanel
           draft={draft}
           viewState={viewState}
-          onViewStateChange={onViewStateChange}
+          onViewStateChange={updateViewState}
         />
         <div className={styles.center}>
           <CanvasToolbar
             viewState={viewState}
-            onViewStateChange={onViewStateChange}
+            onViewStateChange={updateViewState}
           />
           <Canvas
             draft={draft}
             viewState={viewState}
-            onViewStateChange={onViewStateChange}
-            onDraftChange={onDraftChange}
+            onViewStateChange={updateViewState}
+            onDraftChange={setDraft}
           />
         </div>
         <RightPanel
           draft={draft}
           viewState={viewState}
-          onViewStateChange={onViewStateChange}
-          onDraftChange={onDraftChange}
+          onViewStateChange={updateViewState}
+          onDraftChange={setDraft}
         />
       </div>
       <div className={styles.divider} />
       <EditZone
         draft={draft}
         viewState={viewState}
-        onViewStateChange={onViewStateChange}
-        onDraftChange={onDraftChange}
+        onViewStateChange={updateViewState}
+        onDraftChange={setDraft}
       />
     </div>
   );
