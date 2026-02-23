@@ -321,11 +321,13 @@ function RightPanel() {
     moveSliceToOrphanage, 
     moveSliceToTrash,
     unlinkSliceFromLine,
-    breakJunctionSegment
+    linkCardToSlice,
+    unlinkCardFromSlice
   } = useOutline();
   const [activeTab, setActiveTab] = useState<'info' | 'structure' | 'cards'>('info');
   const [editingField, setEditingField] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
+  const [showCardPicker, setShowCardPicker] = useState(false);
 
   if (!viewState.rightPanelOpen || !viewState.activeContext.focusType) {
     return null;
@@ -614,23 +616,74 @@ function RightPanel() {
               <div className={styles.cardsList}>
                 {linkedCards.length > 0 ? (
                   <ul className={styles.cardItems}>
-                    {linkedCards.map(card => (
-                      <li key={card.id} className={styles.cardItem}>
-                        <span
-                          className={styles.cardDot}
-                          style={{ backgroundColor: getCardColor(card.type) }}
-                        />
-                        <span className={styles.cardTitle}>{card.title}</span>
-                        <span className={styles.cardType}>{card.type}</span>
-                      </li>
-                    ))}
+                    {linkedCards.map(card => {
+                      const link = Object.values(draft.cardLinks).find(
+                        l => l.cardId === card.id && l.sliceId === focusTargetId
+                      );
+                      return (
+                        <li key={card.id} className={styles.cardItem}>
+                          <span
+                            className={styles.cardDot}
+                            style={{ backgroundColor: getCardColor(card.type) }}
+                          />
+                          <span className={styles.cardTitle}>{card.title}</span>
+                          <span className={styles.cardType}>{card.type}</span>
+                          <button
+                            type="button"
+                            className={styles.unlinkBtn}
+                            onClick={() => {
+                              if (link) {
+                                unlinkCardFromSlice(focusTargetId, card.id, link.linkType);
+                              }
+                            }}
+                            title="取消关联"
+                          >
+                            ×
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
                   <p className={styles.emptyHint}>暂无关联设定卡</p>
                 )}
-                <button type="button" className={styles.addCardBtn}>
-                  + 关联设定卡
-                </button>
+                {showCardPicker ? (
+                  <div className={styles.cardPicker}>
+                    <select
+                      className={styles.cardSelect}
+                      onChange={(e) => {
+                        if (e.target.value && focusTargetId) {
+                          linkCardToSlice(focusTargetId, e.target.value, 'APPEARS');
+                          setShowCardPicker(false);
+                        }
+                      }}
+                      defaultValue=""
+                    >
+                      <option value="" disabled>选择设定卡...</option>
+                      {Object.values(draft.cards)
+                        .filter(c => !linkedCards.find(lc => lc.id === c.id))
+                        .map(c => (
+                          <option key={c.id} value={c.id}>{c.title} ({c.type})</option>
+                        ))
+                      }
+                    </select>
+                    <button
+                      type="button"
+                      className={styles.cancelBtn}
+                      onClick={() => setShowCardPicker(false)}
+                    >
+                      取消
+                    </button>
+                  </div>
+                ) : (
+                  <button 
+                    type="button" 
+                    className={styles.addCardBtn}
+                    onClick={() => setShowCardPicker(true)}
+                  >
+                    + 关联设定卡
+                  </button>
+                )}
               </div>
             )}
           </div>
