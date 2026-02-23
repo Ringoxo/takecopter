@@ -87,6 +87,9 @@ export interface UseOutlineStateResult {
   createJunctionSegment: (lineIds: ID[], sliceIds: ID[]) => JunctionSegment;
   updateJunctionSegment: (segmentId: ID, updates: Partial<Pick<JunctionSegment, 'participatingLineIds' | 'sliceOrder'>>) => void;
   deleteJunctionSegment: (segmentId: ID) => void;
+  attachSliceToJunction: (lineId: ID, sliceId: ID, segmentId: ID) => void;
+  detachSliceFromJunction: (lineId: ID, sliceId: ID) => void;
+  breakJunctionSegment: (segmentId: ID) => void;
   
   createCard: (type: OutlineCardType, title: string) => OutlineCard;
   updateCard: (cardId: ID, updates: Partial<Pick<OutlineCard, 'title' | 'summary' | 'content'>>) => void;
@@ -703,6 +706,101 @@ export function useOutlineState(options: UseOutlineStateOptions): UseOutlineStat
     );
   }, [draft.lineSliceRefs]);
 
+  const attachSliceToJunction = useCallback((lineId: ID, sliceId: ID, segmentId: ID) => {
+    const timestamp = now();
+    setDraftState((prev) => {
+      const ref = Object.values(prev.lineSliceRefs).find(
+        (r) => r.lineId === lineId && r.sliceId === sliceId
+      );
+      if (!ref) return prev;
+
+      const slice = prev.slices[sliceId];
+      if (!slice) return prev;
+
+      return {
+        ...prev,
+        lineSliceRefs: {
+          ...prev.lineSliceRefs,
+          [ref.id]: { ...ref, junctionSegmentId: segmentId, updatedAt: timestamp },
+        },
+        slices: {
+          ...prev.slices,
+          [sliceId]: { ...slice, status: 'JUNCTIONED' as SliceStatus, updatedAt: timestamp },
+        },
+        updatedAt: timestamp,
+      };
+    });
+  }, []);
+
+  const detachSliceFromJunction = useCallback((lineId: ID, sliceId: ID) => {
+    const timestamp = now();
+    setDraftState((prev) => {
+      const ref = Object.values(prev.lineSliceRefs).find(
+        (r) => r.lineId === lineId && r.sliceId === sliceId
+      );
+      if (!ref || !ref.junctionSegmentId) return prev;
+
+      const slice = prev.slices[sliceId];
+      if (!slice) return prev;
+
+      const otherJunctionRefs = Object.values(prev.lineSliceRefs).filter(
+        (r) => r.sliceId === sliceId && r.junctionSegmentId && r.id !== ref.id
+      );
+      const newStatus = otherJunctionRefs.length > 0 
+        ? 'JUNCTIONED' as SliceStatus 
+        : (slice.referenceCount > 1 ? 'ATTACHED' as SliceStatus : 'ATTACHED' as SliceStatus);
+
+      return {
+        ...prev,
+        lineSliceRefs: {
+          ...prev.lineSliceRefs,
+          [ref.id]: { ...ref, junctionSegmentId: undefined, updatedAt: timestamp },
+        },
+        slices: {
+          ...prev.slices,
+          [sliceId]: { ...slice, status: newStatus, updatedAt: timestamp },
+        },
+        updatedAt: timestamp,
+      };
+    });
+  }, []);
+
+  const breakJunctionSegment = useCallback((segmentId: ID) => {
+    const timestamp = now();
+    setDraftState((prev) => {
+      const { [segmentId]: removed, ...remainingSegments } = prev.junctionSegments;
+      if (!removed) return prev;
+
+      const updatedRefs = { ...prev.lineSliceRefs };
+      const updatedSlices = { ...prev.slices };
+
+      Object.values(updatedRefs).forEach((ref) => {
+        if (ref.junctionSegmentId === segmentId) {
+          updatedRefs[ref.id] = { ...ref, junctionSegmentId: undefined, updatedAt: timestamp };
+          
+          const slice = updatedSlices[ref.sliceId];
+          if (slice) {
+            const otherJunctionRefs = Object.values(updatedRefs).filter(
+              (r) => r.sliceId === ref.sliceId && r.junctionSegmentId && r.id !== ref.id
+            );
+            const newStatus = otherJunctionRefs.length > 0 
+              ? 'JUNCTIONED' as SliceStatus 
+              : 'ATTACHED' as SliceStatus;
+            updatedSlices[ref.sliceId] = { ...slice, status: newStatus, updatedAt: timestamp };
+          }
+        }
+      });
+
+      return {
+        ...prev,
+        junctionSegments: remainingSegments,
+        lineSliceRefs: updatedRefs,
+        slices: updatedSlices,
+        updatedAt: timestamp,
+      };
+    });
+  }, []);
+
   return {
     storyId,
     draft,
@@ -727,6 +825,9 @@ export function useOutlineState(options: UseOutlineStateOptions): UseOutlineStat
     createJunctionSegment,
     updateJunctionSegment,
     deleteJunctionSegment,
+    attachSliceToJunction,
+    detachSliceFromJunction,
+    breakJunctionSegment,
     createCard,
     updateCard,
     deleteCard,

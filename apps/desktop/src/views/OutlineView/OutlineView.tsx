@@ -320,7 +320,8 @@ function RightPanel() {
     updateSlice, 
     moveSliceToOrphanage, 
     moveSliceToTrash,
-    unlinkSliceFromLine 
+    unlinkSliceFromLine,
+    breakJunctionSegment
   } = useOutline();
   const [activeTab, setActiveTab] = useState<'info' | 'structure' | 'cards'>('info');
   const [editingField, setEditingField] = useState<string | null>(null);
@@ -648,6 +649,11 @@ function RightPanel() {
         .map(id => draft.slices[id])
         .filter(Boolean);
 
+      const handleBreakSegment = () => {
+        breakJunctionSegment(focusTargetId);
+        updateViewState({ rightPanelOpen: false });
+      };
+
       return (
         <>
           <div className={styles.panelHeader}>
@@ -683,7 +689,11 @@ function RightPanel() {
             {activeTab === 'structure' && (
               <div className={styles.structureOps}>
                 <p className={styles.opsHint}>可用操作：</p>
-                <button type="button" className={styles.opsBtn} disabled>
+                <button 
+                  type="button" 
+                  className={`${styles.opsBtn} ${styles.dangerBtn}`}
+                  onClick={handleBreakSegment}
+                >
                   解离交汇段
                 </button>
                 <button type="button" className={styles.opsBtn} disabled>
@@ -760,7 +770,18 @@ function RightPanel() {
 }
 
 function EditZone() {
-  const { draft, viewState, updateViewState, createSlice, linkSliceToLine, focusSlice, reorderSliceInLine } = useOutline();
+  const { 
+    draft, 
+    viewState, 
+    updateViewState, 
+    createSlice, 
+    linkSliceToLine, 
+    focusSlice, 
+    reorderSliceInLine,
+    createJunctionSegment,
+    attachSliceToJunction,
+    detachSliceFromJunction
+  } = useOutline();
 
   if (!viewState.editZoneOpen) {
     return null;
@@ -810,6 +831,41 @@ function EditZone() {
     }
   };
 
+  const handleCreateJunction = () => {
+    if (!activeLineId || refs.length < 1) return;
+    
+    const nonJunctionRefs = refs.filter(r => !r.junctionSegmentId);
+    if (nonJunctionRefs.length < 1) return;
+    
+    const lastRef = nonJunctionRefs[nonJunctionRefs.length - 1];
+    const segment = createJunctionSegment([activeLineId], [lastRef.sliceId]);
+    attachSliceToJunction(activeLineId, lastRef.sliceId, segment.id);
+  };
+
+  const handleAttachToJunction = () => {
+    if (!activeLineId || refs.length < 1) return;
+    
+    const nonJunctionRefs = refs.filter(r => !r.junctionSegmentId);
+    if (nonJunctionRefs.length < 1) return;
+    
+    const existingSegments = Object.values(draft.junctionSegments);
+    if (existingSegments.length === 0) {
+      handleCreateJunction();
+      return;
+    }
+    
+    const lastRef = nonJunctionRefs[nonJunctionRefs.length - 1];
+    const segment = existingSegments[existingSegments.length - 1];
+    attachSliceToJunction(activeLineId, lastRef.sliceId, segment.id);
+  };
+
+  const handleDetachFromJunction = (sliceId: ID) => {
+    if (!activeLineId) return;
+    detachSliceFromJunction(activeLineId, sliceId);
+  };
+
+  const junctionCount = refs.filter(r => r.junctionSegmentId).length;
+
   return (
     <div
       className={styles.editZone}
@@ -850,9 +906,25 @@ function EditZone() {
       </div>
       <div className={styles.editToolbar}>
         <button type="button" className={styles.toolBtn} onClick={handleAddSlice}>+ 新建切片</button>
-        <button type="button" className={styles.toolBtn} disabled>⇌ 新建交汇段</button>
-        <button type="button" className={styles.toolBtn} disabled>→⊕ 接入交汇段</button>
-        <span className={styles.toolHint}>点击卡片聚焦 · 左右键重排</span>
+        <button 
+          type="button" 
+          className={styles.toolBtn} 
+          onClick={handleCreateJunction}
+          disabled={refs.length < 1}
+        >
+          ⇌ 新建交汇段
+        </button>
+        <button 
+          type="button" 
+          className={styles.toolBtn} 
+          onClick={handleAttachToJunction}
+          disabled={refs.length < 1}
+        >
+          →⊕ 接入交汇段
+        </button>
+        <span className={styles.toolHint}>
+          {junctionCount > 0 ? `${junctionCount} 个交汇切片` : '点击卡片聚焦 · 左右键重排'}
+        </span>
       </div>
       <div className={styles.timeline}>
         {refs.length === 0 && (
@@ -902,6 +974,16 @@ function EditZone() {
                   >
                     ›
                   </button>
+                  {isJunction && (
+                    <button
+                      type="button"
+                      className={`${styles.arrowBtn} ${styles.detachBtn}`}
+                      onClick={() => handleDetachFromJunction(slice.id)}
+                      title="脱离交汇段"
+                    >
+                      ⋮
+                    </button>
+                  )}
                 </div>
               </div>
               {isJunction && (index === refs.length - 1 || !refs[index + 1]?.junctionSegmentId) && (

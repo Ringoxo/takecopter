@@ -943,6 +943,17 @@
   cursor: not-allowed;
 }
 
+.detachBtn {
+  color: var(--violet-500);
+  border-color: var(--violet-300);
+}
+
+.detachBtn:hover {
+  background: var(--violet-100);
+  border-color: var(--violet-400);
+  color: var(--violet-600);
+}
+
 .segmentStart {
   margin-right: var(--space-2);
   padding: 2px 6px;
