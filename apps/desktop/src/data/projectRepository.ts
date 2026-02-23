@@ -1,6 +1,7 @@
 import initSqlJs, { type Database } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { createDbBinaryStorage } from './dbStorage';
+import { createOutlineRepository, type OutlineRepository } from './outlineRepository';
 import type { ProjectData, SettingCard, SettingLibrary, SettingTemplate, Story, TreeNode } from '../types';
 import type {
   BootstrapState,
@@ -277,6 +278,11 @@ function sqlText(value: string): string {
 export class ProjectRepository implements ProjectDataRepository {
   private dbPromise: Promise<Database> | null = null;
   private readonly storage = createDbBinaryStorage(DB_STORAGE_KEY);
+  readonly outlineRepository: OutlineRepository;
+
+  constructor() {
+    this.outlineRepository = createOutlineRepository(() => this.getDb());
+  }
 
   async getBootstrapState(): Promise<BootstrapState> {
     const activeRootPath = window.localStorage.getItem(PROJECT_ROOT_KEY);
@@ -415,6 +421,8 @@ export class ProjectRepository implements ProjectDataRepository {
         )})`
       );
     }
+
+    this.outlineRepository.setupSchema(db);
   }
 
   private ensureSeedData(db: Database): boolean {
