@@ -1,6 +1,9 @@
-import type { ReactNode } from 'react';
-import type { ID, OutlineDraft, OutlineViewState } from '../../types/outline';
+import { useState } from 'react';
+import type { ReactNode, ID } from 'react';
+import type { CanvasViewMode } from '../../types/outline';
 import { useOutlineState } from '../../hooks/useOutlineState';
+import { OutlineProvider } from './OutlineContext';
+import useOutline from './useOutline';
 import styles from './OutlineView.module.css';
 
 export interface OutlineViewProps {
@@ -9,65 +12,38 @@ export interface OutlineViewProps {
 }
 
 export function OutlineView({ storyId }: OutlineViewProps) {
-  const { draft, viewState, updateViewState, setDraft } = useOutlineState({
-    storyId,
-  });
+  const state = useOutlineState({ storyId });
 
   return (
-    <div className={styles.container}>
-      <TopBar
-        storyId={storyId}
-        draft={draft}
-        viewState={viewState}
-        onViewStateChange={updateViewState}
-      />
-      <div className={styles.main}>
-        <LeftPanel
-          draft={draft}
-          viewState={viewState}
-          onViewStateChange={updateViewState}
-        />
-        <div className={styles.center}>
-          <CanvasToolbar
-            viewState={viewState}
-            onViewStateChange={updateViewState}
-          />
-          <Canvas
-            draft={draft}
-            viewState={viewState}
-            onViewStateChange={updateViewState}
-            onDraftChange={setDraft}
-          />
+    <OutlineProvider state={state}>
+      <div className={styles.container}>
+        <TopBar />
+        <div className={styles.main}>
+          <LeftPanel />
+          <div className={styles.center}>
+            <CanvasToolbar />
+            <Canvas />
+          </div>
+          <RightPanel />
         </div>
-        <RightPanel
-          draft={draft}
-          viewState={viewState}
-          onViewStateChange={updateViewState}
-          onDraftChange={setDraft}
-        />
+        <div className={styles.divider} />
+        <EditZone />
       </div>
-      <div className={styles.divider} />
-      <EditZone
-        draft={draft}
-        viewState={viewState}
-        onViewStateChange={updateViewState}
-        onDraftChange={setDraft}
-      />
-    </div>
+    </OutlineProvider>
   );
 }
 
-interface TopBarProps {
-  storyId: ID;
-  draft: OutlineDraft;
-  viewState: OutlineViewState;
-  onViewStateChange: (updates: Partial<OutlineViewState>) => void;
-}
-
-function TopBar({ draft, viewState }: TopBarProps) {
+function TopBar() {
+  const { draft, viewState, createMainLine } = useOutline();
   const activeLine = viewState.activeContext.activeLineId
     ? draft.lines[viewState.activeContext.activeLineId]
     : null;
+
+  const handleCreateMainLine = () => {
+    const colors = ['#E57373', '#64B5F6', '#81C784', '#FFD54F', '#BA68C8', '#4DD0E1'];
+    const randomColor = colors[Math.floor(Math.random() * colors.length)];
+    createMainLine('新主线', randomColor);
+  };
 
   return (
     <header className={styles.topBar}>
@@ -101,7 +77,7 @@ function TopBar({ draft, viewState }: TopBarProps) {
         <span className={styles.projectName}>故事大纲</span>
       </div>
       <div className={styles.topBarRight}>
-        <button type="button" className={styles.textBtn}>
+        <button type="button" className={styles.textBtn} onClick={handleCreateMainLine}>
           + 新建主线
         </button>
         <button type="button" className={styles.textBtn}>
@@ -115,13 +91,32 @@ function TopBar({ draft, viewState }: TopBarProps) {
   );
 }
 
-interface LeftPanelProps {
-  draft: OutlineDraft;
-  viewState: OutlineViewState;
-  onViewStateChange: (updates: Partial<OutlineViewState>) => void;
-}
+function LeftPanel() {
+  const { draft, focusSlice, focusCard, createCard, restoreSliceFromTrash, updateViewState } = useOutline();
+  const [showTrash, setShowTrash] = useState(false);
 
-function LeftPanel({ draft }: LeftPanelProps) {
+  const handleCreateCard = () => {
+    createCard('CUSTOM', '新设定卡');
+  };
+
+  const handleSliceClick = (sliceId: ID) => {
+    focusSlice(sliceId);
+    updateViewState({ rightPanelOpen: true });
+  };
+
+  const handleCardClick = (cardId: ID) => {
+    focusCard(cardId);
+    updateViewState({ rightPanelOpen: true });
+  };
+
+  const handleTrashToggle = () => {
+    setShowTrash(!showTrash);
+  };
+
+  const handleRestoreFromTrash = (sliceId: ID) => {
+    restoreSliceFromTrash(sliceId);
+  };
+
   return (
     <aside className={styles.leftPanel}>
       <section className={styles.leftSection}>
@@ -132,8 +127,14 @@ function LeftPanel({ draft }: LeftPanelProps) {
             if (!slice) return null;
             return (
               <li key={id} className={styles.item}>
-                <span className={styles.itemIcon}>◌</span>
-                <span className={styles.itemText}>{slice.title}</span>
+                <button
+                  type="button"
+                  className={styles.itemBtn}
+                  onClick={() => handleSliceClick(id)}
+                >
+                  <span className={styles.itemIcon}>◌</span>
+                  <span className={styles.itemText}>{slice.title}</span>
+                </button>
               </li>
             );
           })}
@@ -151,8 +152,14 @@ function LeftPanel({ draft }: LeftPanelProps) {
             if (!slice) return null;
             return (
               <li key={id} className={styles.item}>
-                <span className={styles.itemIcon}>◎</span>
-                <span className={styles.itemText}>{slice.title}</span>
+                <button
+                  type="button"
+                  className={styles.itemBtn}
+                  onClick={() => handleSliceClick(id)}
+                >
+                  <span className={styles.itemIcon}>◎</span>
+                  <span className={styles.itemText}>{slice.title}</span>
+                </button>
               </li>
             );
           })}
@@ -164,10 +171,43 @@ function LeftPanel({ draft }: LeftPanelProps) {
 
       <section className={styles.leftSection}>
         <h3 className={styles.sectionTitle}>
-          回收站
-          <span className={styles.badge}>{draft.trashSliceIds.length}</span>
+          <button
+            type="button"
+            className={styles.trashToggle}
+            onClick={handleTrashToggle}
+            aria-expanded={showTrash}
+          >
+            回收站
+            <span className={styles.badge}>{draft.trashSliceIds.length}</span>
+            <span className={styles.trashArrow}>{showTrash ? '▼' : '▶'}</span>
+          </button>
         </h3>
-        <p className={styles.hint}>30天后自动清除</p>
+        {showTrash && (
+          <ul className={styles.itemList}>
+            {draft.trashSliceIds.map((id) => {
+              const slice = draft.slices[id];
+              if (!slice) return null;
+              return (
+                <li key={id} className={`${styles.item} ${styles.trashItem}`}>
+                  <span className={styles.itemIcon}>🗑</span>
+                  <span className={styles.itemText}>{slice.title}</span>
+                  <button
+                    type="button"
+                    className={styles.restoreBtn}
+                    onClick={() => handleRestoreFromTrash(id)}
+                    title="恢复"
+                  >
+                    ↩
+                  </button>
+                </li>
+              );
+            })}
+            {draft.trashSliceIds.length === 0 && (
+              <li className={styles.emptyItem}>回收站为空</li>
+            )}
+          </ul>
+        )}
+        {!showTrash && <p className={styles.hint}>30天后自动清除</p>}
       </section>
 
       <section className={styles.leftSection}>
@@ -175,18 +215,26 @@ function LeftPanel({ draft }: LeftPanelProps) {
         <ul className={styles.itemList}>
           {Object.values(draft.cards).map((card) => (
             <li key={card.id} className={styles.item}>
-              <span
-                className={styles.cardDot}
-                style={{ backgroundColor: getCardColor(card.type) }}
-              />
-              <span className={styles.itemText}>{card.title}</span>
+              <button
+                type="button"
+                className={styles.itemBtn}
+                onClick={() => handleCardClick(card.id)}
+              >
+                <span
+                  className={styles.cardDot}
+                  style={{ backgroundColor: getCardColor(card.type) }}
+                />
+                <span className={styles.itemText}>{card.title}</span>
+              </button>
             </li>
           ))}
           {Object.keys(draft.cards).length === 0 && (
             <li className={styles.emptyItem}>暂无设定卡</li>
           )}
         </ul>
-        <button type="button" className={styles.addBtn}>+ 新建设定卡</button>
+        <button type="button" className={styles.addBtn} onClick={handleCreateCard}>
+          + 新建设定卡
+        </button>
       </section>
     </aside>
   );
@@ -204,24 +252,21 @@ function getCardColor(type: string): string {
   return colors[type] ?? 'var(--slate-400)';
 }
 
-interface CanvasToolbarProps {
-  viewState: OutlineViewState;
-  onViewStateChange: (updates: Partial<OutlineViewState>) => void;
-}
+function CanvasToolbar() {
+  const { viewState, updateViewState } = useOutline();
 
-function CanvasToolbar({ viewState, onViewStateChange }: CanvasToolbarProps) {
   const toggleViewMode = () => {
     const newMode: CanvasViewMode = viewState.canvasViewMode === 'overview' ? 'focus' : 'overview';
-    onViewStateChange({ canvasViewMode: newMode });
+    updateViewState({ canvasViewMode: newMode });
   };
 
   const handleZoom = (delta: number) => {
     const newZoom = Math.max(0.25, Math.min(4, viewState.canvasZoom + delta));
-    onViewStateChange({ canvasZoom: newZoom });
+    updateViewState({ canvasZoom: newZoom });
   };
 
   const fitToWindow = () => {
-    onViewStateChange({ canvasZoom: 1 });
+    updateViewState({ canvasZoom: 1 });
   };
 
   return (
@@ -259,31 +304,47 @@ function CanvasToolbar({ viewState, onViewStateChange }: CanvasToolbarProps) {
   );
 }
 
-interface CanvasProps {
-  draft: OutlineDraft;
-  viewState: OutlineViewState;
-  onViewStateChange: (updates: Partial<OutlineViewState>) => void;
-  onDraftChange: (draft: OutlineDraft) => void;
-}
+function Canvas() {
+  const { draft, viewState, focusLine, setActiveLine, updateViewState, createMainLine } = useOutline();
 
-function Canvas({ draft }: CanvasProps) {
   const lines = Object.values(draft.lines).sort((a, b) => {
     if (a.type === 'MAIN' && b.type !== 'MAIN') return -1;
     if (a.type !== 'MAIN' && b.type === 'MAIN') return 1;
     return a.createdAt.localeCompare(b.createdAt);
   });
 
+  const handleLineClick = (lineId: ID) => {
+    setActiveLine(lineId);
+    focusLine(lineId);
+    updateViewState({ editZoneOpen: true, rightPanelOpen: true });
+  };
+
+  const handleCreateFirstLine = () => {
+    const colors = ['#E57373', '#64B5F6', '#81C784', '#FFD54F', '#BA68C8', '#4DD0E1'];
+    const randomColor = colors[Math.floor(Math.random() * colors.length)];
+    const line = createMainLine('新主线', randomColor);
+    setActiveLine(line.id);
+    updateViewState({ editZoneOpen: true });
+  };
+
   return (
     <div className={styles.canvas}>
-      <div className={styles.canvasContent}>
+      <div className={styles.canvasContent} style={{ transform: `scale(${viewState.canvasZoom})` }}>
         {lines.length === 0 && (
           <div className={styles.emptyCanvas}>
             <p>暂无故事线</p>
-            <button type="button" className={styles.createBtn}>创建第一条主线</button>
+            <button type="button" className={styles.createBtn} onClick={handleCreateFirstLine}>
+              创建第一条主线
+            </button>
           </div>
         )}
         {lines.map((line) => (
-          <div key={line.id} className={styles.lineRow}>
+          <button
+            type="button"
+            key={line.id}
+            className={`${styles.lineRow} ${styles.lineRowBtn} ${viewState.activeContext.activeLineId === line.id ? styles.activeLine : ''}`}
+            onClick={() => handleLineClick(line.id)}
+          >
             <div
               className={styles.lineLabel}
               style={{ borderLeftColor: line.color }}
@@ -297,9 +358,9 @@ function Canvas({ draft }: CanvasProps) {
               )}
             </div>
             <div className={styles.lineContent}>
-              <LineSlices draft={draft} lineId={line.id} />
+              <LineSlices lineId={line.id} />
             </div>
-          </div>
+          </button>
         ))}
       </div>
       <button type="button" className={styles.fab} title="新建切片">
@@ -310,11 +371,12 @@ function Canvas({ draft }: CanvasProps) {
 }
 
 interface LineSlicesProps {
-  draft: OutlineDraft;
   lineId: ID;
 }
 
-function LineSlices({ draft, lineId }: LineSlicesProps) {
+function LineSlices({ lineId }: LineSlicesProps) {
+  const { draft, focusSlice, updateViewState } = useOutline();
+
   const refs = Object.values(draft.lineSliceRefs)
     .filter((ref) => ref.lineId === lineId)
     .sort((a, b) => a.position - b.position);
@@ -322,6 +384,11 @@ function LineSlices({ draft, lineId }: LineSlicesProps) {
   if (refs.length === 0) {
     return <div className={styles.emptyLine}>点击 + 添加切片</div>;
   }
+
+  const handleSliceClick = (sliceId: ID) => {
+    focusSlice(sliceId);
+    updateViewState({ rightPanelOpen: true });
+  };
 
   return (
     <div className={styles.slicesRow}>
@@ -331,30 +398,30 @@ function LineSlices({ draft, lineId }: LineSlicesProps) {
         const isJunction = Boolean(ref.junctionSegmentId);
 
         return (
-          <div
+          <button
+            type="button"
             key={ref.id}
-            className={`${styles.sliceCard} ${isJunction ? styles.junctionSlice : ''}`}
+            className={`${styles.sliceCard} ${styles.sliceCardBtn} ${isJunction ? styles.junctionSlice : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleSliceClick(ref.sliceId);
+            }}
           >
             {isJunction && <span className={styles.junctionBadge}>⇌</span>}
             <span className={styles.sliceTitle}>{slice.title}</span>
             {slice.narrativeTime && (
               <span className={styles.sliceMeta}>{slice.narrativeTime}</span>
             )}
-          </div>
+          </button>
         );
       })}
     </div>
   );
 }
 
-interface RightPanelProps {
-  draft: OutlineDraft;
-  viewState: OutlineViewState;
-  onViewStateChange: (updates: Partial<OutlineViewState>) => void;
-  onDraftChange: (draft: OutlineDraft) => void;
-}
+function RightPanel() {
+  const { draft, viewState, updateViewState } = useOutline();
 
-function RightPanel({ draft, viewState, onViewStateChange }: RightPanelProps) {
   if (!viewState.rightPanelOpen || !viewState.activeContext.focusType) {
     return null;
   }
@@ -494,6 +561,46 @@ function RightPanel({ draft, viewState, onViewStateChange }: RightPanelProps) {
       );
     }
 
+    if (focusType === 'CARD' && focusTargetId) {
+      const card = draft.cards[focusTargetId];
+      if (!card) return <p>设定卡不存在</p>;
+
+      const linkedSlices = Object.values(draft.cardLinks)
+        .filter(link => link.cardId === card.id)
+        .map(link => draft.slices[link.sliceId])
+        .filter(Boolean);
+
+      return (
+        <>
+          <div className={styles.panelHeader}>
+            <span
+              className={styles.panelDot}
+              style={{ backgroundColor: getCardColor(card.type) }}
+            />
+            <span className={styles.panelTitle}>{card.title}</span>
+            <span className={styles.panelType}>{card.type}</span>
+          </div>
+          <div className={styles.panelTabs}>
+            <button type="button" className={`${styles.tab} ${styles.activeTab}`}>信息</button>
+          </div>
+          <div className={styles.panelContent}>
+            <div className={styles.field}>
+              <span className={styles.fieldLabel}>类型</span>
+              <span>{card.type}</span>
+            </div>
+            <div className={styles.field}>
+              <span className={styles.fieldLabel}>摘要</span>
+              <p className={styles.contentPreview}>{card.summary || '（无摘要）'}</p>
+            </div>
+            <div className={styles.field}>
+              <span className={styles.fieldLabel}>关联切片</span>
+              <span>{linkedSlices.length}</span>
+            </div>
+          </div>
+        </>
+      );
+    }
+
     return <p>请选择一个对象</p>;
   };
 
@@ -502,7 +609,7 @@ function RightPanel({ draft, viewState, onViewStateChange }: RightPanelProps) {
       <button
         type="button"
         className={styles.closeBtn}
-        onClick={() => onViewStateChange({ rightPanelOpen: false })}
+        onClick={() => updateViewState({ rightPanelOpen: false })}
       >
         ×
       </button>
@@ -511,14 +618,9 @@ function RightPanel({ draft, viewState, onViewStateChange }: RightPanelProps) {
   );
 }
 
-interface EditZoneProps {
-  draft: OutlineDraft;
-  viewState: OutlineViewState;
-  onViewStateChange: (updates: Partial<OutlineViewState>) => void;
-  onDraftChange: (draft: OutlineDraft) => void;
-}
+function EditZone() {
+  const { draft, viewState, updateViewState, createSlice, linkSliceToLine } = useOutline();
 
-function EditZone({ draft, viewState, onViewStateChange }: EditZoneProps) {
   if (!viewState.editZoneOpen) {
     return null;
   }
@@ -539,6 +641,13 @@ function EditZone({ draft, viewState, onViewStateChange }: EditZoneProps) {
   const refs = Object.values(draft.lineSliceRefs)
     .filter((ref) => ref.lineId === activeLineId)
     .sort((a, b) => a.position - b.position);
+
+  const handleAddSlice = () => {
+    const slice = createSlice('新切片');
+    if (activeLineId) {
+      linkSliceToLine(activeLineId, slice.id);
+    }
+  };
 
   return (
     <div
@@ -564,12 +673,12 @@ function EditZone({ draft, viewState, onViewStateChange }: EditZoneProps) {
             <button
               type="button"
               className={styles.exitBtn}
-              onClick={() => onViewStateChange({
+              onClick={() => updateViewState({
                 editZoneMode: 'normal',
                 activeContext: {
                   ...viewState.activeContext,
                   focusType: 'LINE',
-                  focusTargetId: activeLineId,
+                  focusTargetId: activeLineId ?? null,
                 },
               })}
             >
@@ -579,7 +688,7 @@ function EditZone({ draft, viewState, onViewStateChange }: EditZoneProps) {
         </div>
       </div>
       <div className={styles.editToolbar}>
-        <button type="button" className={styles.toolBtn}>+ 新建切片</button>
+        <button type="button" className={styles.toolBtn} onClick={handleAddSlice}>+ 新建切片</button>
         <button type="button" className={styles.toolBtn}>⇌ 新建交汇段</button>
         <button type="button" className={styles.toolBtn}>→⊕ 接入交汇段</button>
         <span className={styles.toolHint}>拖拽重排</span>
@@ -613,10 +722,8 @@ function EditZone({ draft, viewState, onViewStateChange }: EditZoneProps) {
             </div>
           );
         })}
-        <button type="button" className={styles.addSliceBtn}>+</button>
+        <button type="button" className={styles.addSliceBtn} onClick={handleAddSlice}>+</button>
       </div>
     </div>
   );
 }
-
-export default OutlineView;

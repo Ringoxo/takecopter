@@ -185,10 +185,27 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-2);
+  padding: 0;
   border-radius: var(--radius-sm);
-  cursor: pointer;
   transition: background var(--transition-fast);
+}
+
+.itemBtn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  width: 100%;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  border-radius: var(--radius-sm);
+  transition: background var(--transition-fast);
+}
+
+.itemBtn:hover {
+  background: var(--slate-100);
 }
 
 .item:hover {
@@ -242,6 +259,53 @@
 .addBtn:hover {
   border-color: var(--coral-400);
   color: var(--coral-500);
+}
+
+.trashToggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.trashArrow {
+  font-size: var(--text-xs);
+  color: var(--slate-400);
+  margin-left: auto;
+}
+
+.trashItem {
+  position: relative;
+}
+
+.restoreBtn {
+  position: absolute;
+  right: var(--space-2);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 4px;
+  background: var(--slate-200);
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.trashItem:hover .restoreBtn {
+  opacity: 1;
+}
+
+.restoreBtn:hover {
+  background: var(--slate-300);
 }
 
 .center {
@@ -367,6 +431,25 @@
   margin-bottom: var(--space-2);
 }
 
+.lineRowBtn {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: background var(--transition-fast);
+}
+
+.lineRowBtn:hover {
+  background: var(--slate-50);
+}
+
+.activeLine {
+  background: var(--slate-100);
+}
+
 .lineLabel {
   width: 140px;
   flex-shrink: 0;
@@ -429,6 +512,11 @@
   border-radius: var(--radius-md);
   cursor: pointer;
   transition: all var(--transition-fast);
+}
+
+.sliceCardBtn {
+  text-align: left;
+  font-family: inherit;
 }
 
 .sliceCard:hover {
