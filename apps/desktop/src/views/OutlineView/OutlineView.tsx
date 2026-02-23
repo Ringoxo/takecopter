@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { ID, CanvasViewMode } from '../../types/outline';
 import { useOutlineState } from '../../hooks/useOutlineState';
 import { OutlineProvider } from './OutlineContext';
+import { CanvasControlProvider, useCanvasControl } from './CanvasControlContext';
 import useOutline from './useOutline';
 import { FlowCanvas } from './components/FlowCanvas';
 import styles from './OutlineView.module.css';
@@ -17,19 +18,21 @@ export function OutlineView({ storyId }: OutlineViewProps) {
 
   return (
     <OutlineProvider state={state}>
-      <div className={styles.container}>
-        <TopBar />
-        <div className={styles.main}>
-          <LeftPanel />
-          <div className={styles.center}>
-            <CanvasToolbar />
-            <FlowCanvas />
+      <CanvasControlProvider>
+        <div className={styles.container}>
+          <TopBar />
+          <div className={styles.main}>
+            <LeftPanel />
+            <div className={styles.center}>
+              <CanvasToolbar />
+              <FlowCanvas />
+            </div>
+            <RightPanel />
           </div>
-          <RightPanel />
+          <div className={styles.divider} />
+          <EditZone />
         </div>
-        <div className={styles.divider} />
-        <EditZone />
-      </div>
+      </CanvasControlProvider>
     </OutlineProvider>
   );
 }
@@ -255,19 +258,23 @@ function getCardColor(type: string): string {
 
 function CanvasToolbar() {
   const { viewState, updateViewState } = useOutline();
+  const canvasControl = useCanvasControl();
 
   const toggleViewMode = () => {
     const newMode: CanvasViewMode = viewState.canvasViewMode === 'overview' ? 'focus' : 'overview';
     updateViewState({ canvasViewMode: newMode });
   };
 
-  const handleZoom = (delta: number) => {
-    const newZoom = Math.max(0.25, Math.min(4, viewState.canvasZoom + delta));
-    updateViewState({ canvasZoom: newZoom });
+  const handleZoomIn = () => {
+    canvasControl.zoomIn();
+  };
+
+  const handleZoomOut = () => {
+    canvasControl.zoomOut();
   };
 
   const fitToWindow = () => {
-    updateViewState({ canvasZoom: 1 });
+    canvasControl.fitView();
   };
 
   return (
@@ -292,11 +299,11 @@ function CanvasToolbar() {
         <button type="button" className={styles.zoomBtn} onClick={fitToWindow}>
           适应窗口
         </button>
-        <button type="button" className={styles.zoomBtn} onClick={() => handleZoom(-0.1)}>
+        <button type="button" className={styles.zoomBtn} onClick={handleZoomOut}>
           -
         </button>
         <span className={styles.zoomValue}>{Math.round(viewState.canvasZoom * 100)}%</span>
-        <button type="button" className={styles.zoomBtn} onClick={() => handleZoom(0.1)}>
+        <button type="button" className={styles.zoomBtn} onClick={handleZoomIn}>
           +
         </button>
       </div>

@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import "@xyflow/react/dist/style.css";
 
 import type { ID, LineSliceRef, Slice } from "../../../types/outline";
+import { useCanvasControlOptional } from "../CanvasControlContext";
 import useOutline from "../useOutline";
 import styles from "./FlowCanvas.module.css";
 import { LineLabelNode, type LineLabelNodeData } from "./LineLabelNode";
@@ -43,16 +44,37 @@ function FlowCanvasInner() {
 		createMainLine,
 	} = useOutline();
 
-	const { fitView } = useReactFlow();
+	const canvasControl = useCanvasControlOptional();
+	const flowInstance = useReactFlow();
 	const initialFitDone = useRef(false);
 
-	const sortedLines = useMemo(() => {
-		return Object.values(draft.lines).sort((a, b) => {
+	useEffect(() => {
+		if (canvasControl) {
+			canvasControl.registerFlowInstance({
+				fitView: (opts) => flowInstance.fitView(opts),
+				zoomIn: (opts) => flowInstance.zoomIn(opts),
+				zoomOut: (opts) => flowInstance.zoomOut(opts),
+				setViewport: (vp) => flowInstance.setViewport(vp),
+				getViewport: () => flowInstance.getViewport(),
+			});
+			return () => canvasControl.unregisterFlowInstance();
+		}
+		return undefined;
+	}, [canvasControl, flowInstance]);
+
+	const displayLines = useMemo(() => {
+		const allLines = Object.values(draft.lines).sort((a, b) => {
 			if (a.type === "MAIN" && b.type !== "MAIN") return -1;
 			if (a.type !== "MAIN" && b.type === "MAIN") return 1;
 			return a.createdAt.localeCompare(b.createdAt);
 		});
-	}, [draft.lines]);
+
+		if (viewState.canvasViewMode === "focus" && viewState.activeContext.activeLineId) {
+			return allLines.filter((line) => line.id === viewState.activeContext.activeLineId);
+		}
+
+		return allLines;
+	}, [draft.lines, viewState.canvasViewMode, viewState.activeContext.activeLineId]);
 
 	const getLineSlices = useCallback(
 		(lineId: ID): Array<{ slice: Slice; ref: LineSliceRef }> => {
@@ -75,7 +97,7 @@ function FlowCanvasInner() {
 	const nodes = useMemo(() => {
 		const nodeList: Node[] = [];
 
-		sortedLines.forEach((line, lineIndex) => {
+		displayLines.forEach((line, lineIndex) => {
 			const y = lineIndex * (LANE_HEIGHT + LANE_GAP) + PADDING;
 
 			nodeList.push({
@@ -132,7 +154,7 @@ function FlowCanvasInner() {
 
 		return nodeList;
 	}, [
-		sortedLines,
+		displayLines,
 		getLineSlices,
 		viewState.activeContext.activeLineId,
 		setActiveLine,
@@ -144,7 +166,7 @@ function FlowCanvasInner() {
 	const edges = useMemo(() => {
 		const edgeList: Edge[] = [];
 
-		sortedLines.forEach((line) => {
+		displayLines.forEach((line) => {
 			const lineSlices = getLineSlices(line.id);
 
 			for (let i = 0; i < lineSlices.length - 1; i++) {
@@ -172,7 +194,7 @@ function FlowCanvasInner() {
 		});
 
 		return edgeList;
-	}, [sortedLines, getLineSlices]);
+	}, [displayLines, getLineSlices]);
 
 	const [nodesState, setNodes, onNodesChange] = useNodesState(nodes);
 	const [edgesState, setEdges, onEdgesChange] = useEdgesState(edges);
@@ -183,9 +205,9 @@ function FlowCanvasInner() {
 	}, [nodes, edges, setNodes, setEdges]);
 
 	useEffect(() => {
-		if (sortedLines.length > 0 && !initialFitDone.current) {
+		if (displayLines.length > 0 && !initialFitDone.current) {
 			const timer = setTimeout(() => {
-				fitView({
+				flowInstance.fitView({
 					padding: 0.2,
 					minZoom: 0.25,
 					maxZoom: 1,
@@ -194,7 +216,8 @@ function FlowCanvasInner() {
 			}, 100);
 			return () => clearTimeout(timer);
 		}
-	}, [sortedLines.length, fitView]);
+		return undefined;
+	}, [displayLines.length, flowInstance]);
 
 	const handleCreateFirstLine = useCallback(() => {
 		const colors = [
@@ -211,7 +234,7 @@ function FlowCanvasInner() {
 		updateViewState({ editZoneOpen: true });
 	}, [createMainLine, setActiveLine, updateViewState]);
 
-	if (sortedLines.length === 0) {
+	if (displayLines.length === 0) {
 		return (
 			<div className={styles.canvas}>
 				<div className={styles.emptyCanvas}>
