@@ -4,6 +4,7 @@ import type { ID, CanvasViewMode } from '../../types/outline';
 import { useOutlineState } from '../../hooks/useOutlineState';
 import { OutlineProvider } from './OutlineContext';
 import { CanvasControlProvider, useCanvasControl } from './CanvasControlContext';
+import { ToastProvider } from './ToastContext';
 import useOutline from './useOutline';
 import { FlowCanvas } from './components/FlowCanvas';
 import styles from './OutlineView.module.css';
@@ -18,21 +19,23 @@ export function OutlineView({ storyId }: OutlineViewProps) {
 
   return (
     <OutlineProvider state={state}>
-      <CanvasControlProvider>
-        <div className={styles.container}>
-          <TopBar />
-          <div className={styles.main}>
-            <LeftPanel />
-            <div className={styles.center}>
-              <CanvasToolbar />
-              <FlowCanvas />
+      <ToastProvider>
+        <CanvasControlProvider>
+          <div className={styles.container}>
+            <TopBar />
+            <div className={styles.main}>
+              <LeftPanel />
+              <div className={styles.center}>
+                <CanvasToolbar />
+                <FlowCanvas />
+              </div>
+              <RightPanel />
             </div>
-            <RightPanel />
+            <div className={styles.divider} />
+            <EditZone />
           </div>
-          <div className={styles.divider} />
-          <EditZone />
-        </div>
-      </CanvasControlProvider>
+        </CanvasControlProvider>
+      </ToastProvider>
     </OutlineProvider>
   );
 }
