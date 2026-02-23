@@ -701,6 +701,51 @@
   color: var(--slate-700);
 }
 
+.field textarea {
+  width: 100%;
+  padding: var(--space-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--slate-700);
+  background: var(--bg-sunken);
+  font-family: inherit;
+  resize: vertical;
+  min-height: 80px;
+}
+
+.editableField {
+  width: 100%;
+  padding: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: var(--text-sm);
+  color: var(--slate-700);
+  text-align: left;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  font-family: inherit;
+}
+
+.editableField:hover {
+  background: var(--bg-sunken);
+  border-color: var(--border-default);
+}
+
+.editableField:focus {
+  outline: none;
+  border-color: var(--coral-400);
+  background: var(--bg-base);
+}
+
+.contentField {
+  display: block;
+  color: var(--slate-600);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .contentPreview {
   font-size: var(--text-sm);
   color: var(--slate-600);

@@ -313,8 +313,18 @@ function CanvasToolbar() {
 }
 
 function RightPanel() {
-  const { draft, viewState, updateViewState } = useOutline();
+  const { 
+    draft, 
+    viewState, 
+    updateViewState, 
+    updateSlice, 
+    moveSliceToOrphanage, 
+    moveSliceToTrash,
+    unlinkSliceFromLine 
+  } = useOutline();
   const [activeTab, setActiveTab] = useState<'info' | 'structure' | 'cards'>('info');
+  const [editingField, setEditingField] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState('');
 
   if (!viewState.rightPanelOpen || !viewState.activeContext.focusType) {
     return null;
@@ -426,6 +436,56 @@ function RightPanel() {
         .map(link => draft.cards[link.cardId])
         .filter(Boolean);
 
+      const handleStartEdit = (field: string, value: string) => {
+        setEditingField(field);
+        setEditValue(value);
+      };
+
+      const handleSaveEdit = () => {
+        if (editingField && focusTargetId) {
+          if (editingField === 'title') {
+            updateSlice(focusTargetId, { title: editValue });
+          } else if (editingField === 'narrativeTime') {
+            updateSlice(focusTargetId, { narrativeTime: editValue });
+          } else if (editingField === 'narrativeLocation') {
+            updateSlice(focusTargetId, { narrativeLocation: editValue });
+          } else if (editingField === 'content') {
+            updateSlice(focusTargetId, { content: editValue });
+          }
+        }
+        setEditingField(null);
+        setEditValue('');
+      };
+
+      const handleCancelEdit = () => {
+        setEditingField(null);
+        setEditValue('');
+      };
+
+      const handleKeyDown = (e: React.KeyboardEvent) => {
+        if (e.key === 'Enter') {
+          handleSaveEdit();
+        } else if (e.key === 'Escape') {
+          handleCancelEdit();
+        }
+      };
+
+      const handleMoveToOrphanage = () => {
+        if (activeLineId) {
+          unlinkSliceFromLine(activeLineId, slice.id);
+          moveSliceToOrphanage(slice.id);
+          updateViewState({ rightPanelOpen: false });
+        }
+      };
+
+      const handleMoveToTrash = () => {
+        if (activeLineId) {
+          unlinkSliceFromLine(activeLineId, slice.id);
+        }
+        moveSliceToTrash(slice.id);
+        updateViewState({ rightPanelOpen: false });
+      };
+
       return (
         <>
           <div className={styles.panelHeader}>
@@ -443,29 +503,95 @@ function RightPanel() {
               <>
                 <div className={styles.field}>
                   <span className={styles.fieldLabel}>标题</span>
-                  <input type="text" value={slice.title} readOnly />
+                  {editingField === 'title' ? (
+                    <input
+                      type="text"
+                      value={editValue}
+                      onChange={(e) => setEditValue(e.target.value)}
+                      onBlur={handleSaveEdit}
+                      onKeyDown={handleKeyDown}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.editableField}
+                      onClick={() => handleStartEdit('title', slice.title)}
+                    >
+                      {slice.title}
+                    </button>
+                  )}
                 </div>
                 <div className={styles.field}>
                   <span className={styles.fieldLabel}>叙事时间</span>
-                  <input type="text" value={slice.narrativeTime ?? ''} readOnly />
+                  {editingField === 'narrativeTime' ? (
+                    <input
+                      type="text"
+                      value={editValue}
+                      onChange={(e) => setEditValue(e.target.value)}
+                      onBlur={handleSaveEdit}
+                      onKeyDown={handleKeyDown}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.editableField}
+                      onClick={() => handleStartEdit('narrativeTime', slice.narrativeTime ?? '')}
+                    >
+                      {slice.narrativeTime || '（点击编辑）'}
+                    </button>
+                  )}
                 </div>
                 <div className={styles.field}>
                   <span className={styles.fieldLabel}>地点</span>
-                  <input type="text" value={slice.narrativeLocation ?? ''} readOnly />
+                  {editingField === 'narrativeLocation' ? (
+                    <input
+                      type="text"
+                      value={editValue}
+                      onChange={(e) => setEditValue(e.target.value)}
+                      onBlur={handleSaveEdit}
+                      onKeyDown={handleKeyDown}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.editableField}
+                      onClick={() => handleStartEdit('narrativeLocation', slice.narrativeLocation ?? '')}
+                    >
+                      {slice.narrativeLocation || '（点击编辑）'}
+                    </button>
+                  )}
                 </div>
                 <div className={styles.field}>
                   <span className={styles.fieldLabel}>正文摘要</span>
-                  <p className={styles.contentPreview}>
-                    {slice.content.slice(0, 100) || '（无内容）'}
-                    {slice.content.length > 100 && '...'}
-                  </p>
+                  {editingField === 'content' ? (
+                    <textarea
+                      value={editValue}
+                      onChange={(e) => setEditValue(e.target.value)}
+                      onBlur={handleSaveEdit}
+                      onKeyDown={handleKeyDown}
+                      rows={4}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className={`${styles.editableField} ${styles.contentField}`}
+                      onClick={() => handleStartEdit('content', slice.content)}
+                    >
+                      {slice.content.slice(0, 100) || '（无内容）'}
+                      {slice.content.length > 100 && '...'}
+                    </button>
+                  )}
                 </div>
               </>
             )}
             {activeTab === 'structure' && (
               <div className={styles.structureOps}>
                 <p className={styles.opsHint}>可用操作：</p>
-                <button type="button" className={styles.opsBtn} disabled>
+                <button 
+                  type="button" 
+                  className={styles.opsBtn}
+                  onClick={handleMoveToOrphanage}
+                >
                   移至保留区
                 </button>
                 <button type="button" className={styles.opsBtn} disabled>
@@ -474,7 +600,11 @@ function RightPanel() {
                 <button type="button" className={styles.opsBtn} disabled>
                   接入交汇段
                 </button>
-                <button type="button" className={`${styles.opsBtn} ${styles.dangerBtn}`} disabled>
+                <button 
+                  type="button" 
+                  className={`${styles.opsBtn} ${styles.dangerBtn}`}
+                  onClick={handleMoveToTrash}
+                >
                   移至回收站
                 </button>
               </div>
