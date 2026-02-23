@@ -314,6 +314,7 @@ function CanvasToolbar() {
 
 function RightPanel() {
   const { draft, viewState, updateViewState } = useOutline();
+  const [activeTab, setActiveTab] = useState<'info' | 'structure' | 'cards'>('info');
 
   if (!viewState.rightPanelOpen || !viewState.activeContext.focusType) {
     return null;
@@ -321,10 +322,44 @@ function RightPanel() {
 
   const { focusType, focusTargetId, activeLineId } = viewState.activeContext;
 
+  const renderTabs = (showStructure = true, showCards = true) => (
+    <div className={styles.panelTabs}>
+      <button
+        type="button"
+        className={`${styles.tab} ${activeTab === 'info' ? styles.activeTab : ''}`}
+        onClick={() => setActiveTab('info')}
+      >
+        信息
+      </button>
+      {showStructure && (
+        <button
+          type="button"
+          className={`${styles.tab} ${activeTab === 'structure' ? styles.activeTab : ''}`}
+          onClick={() => setActiveTab('structure')}
+        >
+          结构操作
+        </button>
+      )}
+      {showCards && (
+        <button
+          type="button"
+          className={`${styles.tab} ${activeTab === 'cards' ? styles.activeTab : ''}`}
+          onClick={() => setActiveTab('cards')}
+        >
+          设定卡
+        </button>
+      )}
+    </div>
+  );
+
   const renderContent = () => {
     if (focusType === 'LINE' && activeLineId) {
       const line = draft.lines[activeLineId];
       if (!line) return <p>故事线不存在</p>;
+      const refs = Object.values(draft.lineSliceRefs)
+        .filter(r => r.lineId === line.id)
+        .sort((a, b) => a.position - b.position);
+
       return (
         <>
           <div className={styles.panelHeader}>
@@ -337,24 +372,46 @@ function RightPanel() {
               {line.type === 'MAIN' ? '主线' : '支线'}
             </span>
           </div>
-          <div className={styles.panelTabs}>
-            <button type="button" className={`${styles.tab} ${styles.activeTab}`}>信息</button>
-            <button type="button" className={styles.tab}>结构操作</button>
-            <button type="button" className={styles.tab}>设定卡</button>
-          </div>
+          {renderTabs()}
           <div className={styles.panelContent}>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>名称</span>
-              <input type="text" value={line.name} readOnly />
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>类型</span>
-              <span>{line.type === 'MAIN' ? '主线' : '支线'}</span>
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>切片数</span>
-              <span>{Object.values(draft.lineSliceRefs).filter(r => r.lineId === line.id).length}</span>
-            </div>
+            {activeTab === 'info' && (
+              <>
+                <div className={styles.field}>
+                  <span className={styles.fieldLabel}>名称</span>
+                  <input type="text" value={line.name} readOnly />
+                </div>
+                <div className={styles.field}>
+                  <span className={styles.fieldLabel}>类型</span>
+                  <span>{line.type === 'MAIN' ? '主线' : '支线'}</span>
+                </div>
+                <div className={styles.field}>
+                  <span className={styles.fieldLabel}>切片数</span>
+                  <span>{refs.length}</span>
+                </div>
+              </>
+            )}
+            {activeTab === 'structure' && (
+              <div className={styles.structureOps}>
+                <p className={styles.opsHint}>可用操作：</p>
+                <button type="button" className={styles.opsBtn} disabled>
+                  创建分支线
+                </button>
+                <button type="button" className={styles.opsBtn} disabled>
+                  合并到主线
+                </button>
+                <button type="button" className={styles.opsBtn} disabled>
+                  删除故事线
+                </button>
+              </div>
+            )}
+            {activeTab === 'cards' && (
+              <div className={styles.cardsList}>
+                <p className={styles.emptyHint}>暂无关联设定卡</p>
+                <button type="button" className={styles.addCardBtn}>
+                  + 关联设定卡
+                </button>
+              </div>
+            )}
           </div>
         </>
       );
@@ -364,6 +421,10 @@ function RightPanel() {
       const slice = draft.slices[focusTargetId];
       if (!slice) return <p>切片不存在</p>;
       const line = activeLineId ? draft.lines[activeLineId] : null;
+      const linkedCards = Object.values(draft.cardLinks)
+        .filter(link => link.sliceId === slice.id)
+        .map(link => draft.cards[link.cardId])
+        .filter(Boolean);
 
       return (
         <>
@@ -376,31 +437,71 @@ function RightPanel() {
             )}
             <span className={styles.panelTitle}>切片 · {slice.title}</span>
           </div>
-          <div className={styles.panelTabs}>
-            <button type="button" className={`${styles.tab} ${styles.activeTab}`}>信息</button>
-            <button type="button" className={styles.tab}>结构操作</button>
-            <button type="button" className={styles.tab}>设定卡</button>
-          </div>
+          {renderTabs()}
           <div className={styles.panelContent}>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>标题</span>
-              <input type="text" value={slice.title} readOnly />
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>叙事时间</span>
-              <input type="text" value={slice.narrativeTime ?? ''} readOnly />
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>地点</span>
-              <input type="text" value={slice.narrativeLocation ?? ''} readOnly />
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>正文摘要</span>
-              <p className={styles.contentPreview}>
-                {slice.content.slice(0, 100) || '（无内容）'}
-                {slice.content.length > 100 && '...'}
-              </p>
-            </div>
+            {activeTab === 'info' && (
+              <>
+                <div className={styles.field}>
+                  <span className={styles.fieldLabel}>标题</span>
+                  <input type="text" value={slice.title} readOnly />
+                </div>
+                <div className={styles.field}>
+                  <span className={styles.fieldLabel}>叙事时间</span>
+                  <input type="text" value={slice.narrativeTime ?? ''} readOnly />
+                </div>
+                <div className={styles.field}>
+                  <span className={styles.fieldLabel}>地点</span>
+                  <input type="text" value={slice.narrativeLocation ?? ''} readOnly />
+                </div>
+                <div className={styles.field}>
+                  <span className={styles.fieldLabel}>正文摘要</span>
+                  <p className={styles.contentPreview}>
+                    {slice.content.slice(0, 100) || '（无内容）'}
+                    {slice.content.length > 100 && '...'}
+                  </p>
+                </div>
+              </>
+            )}
+            {activeTab === 'structure' && (
+              <div className={styles.structureOps}>
+                <p className={styles.opsHint}>可用操作：</p>
+                <button type="button" className={styles.opsBtn} disabled>
+                  移至保留区
+                </button>
+                <button type="button" className={styles.opsBtn} disabled>
+                  创建分支线
+                </button>
+                <button type="button" className={styles.opsBtn} disabled>
+                  接入交汇段
+                </button>
+                <button type="button" className={`${styles.opsBtn} ${styles.dangerBtn}`} disabled>
+                  移至回收站
+                </button>
+              </div>
+            )}
+            {activeTab === 'cards' && (
+              <div className={styles.cardsList}>
+                {linkedCards.length > 0 ? (
+                  <ul className={styles.cardItems}>
+                    {linkedCards.map(card => (
+                      <li key={card.id} className={styles.cardItem}>
+                        <span
+                          className={styles.cardDot}
+                          style={{ backgroundColor: getCardColor(card.type) }}
+                        />
+                        <span className={styles.cardTitle}>{card.title}</span>
+                        <span className={styles.cardType}>{card.type}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className={styles.emptyHint}>暂无关联设定卡</p>
+                )}
+                <button type="button" className={styles.addCardBtn}>
+                  + 关联设定卡
+                </button>
+              </div>
+            )}
           </div>
         </>
       );
@@ -423,32 +524,51 @@ function RightPanel() {
             <span className={styles.panelTitle}>⇌ 交汇段 · SEG-{focusTargetId.slice(0, 6)}</span>
             <span className={styles.panelType}>{participatingLines.length} 条线</span>
           </div>
-          <div className={styles.panelTabs}>
-            <button type="button" className={`${styles.tab} ${styles.activeTab}`}>信息</button>
-            <button type="button" className={styles.tab}>结构操作</button>
-            <button type="button" className={styles.tab}>设定卡</button>
-          </div>
+          {renderTabs()}
           <div className={styles.panelContent}>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>参与故事线</span>
-              <ul className={styles.lineList}>
-                {participatingLines.map(l => (
-                  <li key={l.id}>
-                    <span className={styles.panelDot} style={{ backgroundColor: l.color }} />
-                    {l.name}
-                    <span className={styles.lineType}>{l.type === 'MAIN' ? '主线' : '支线'}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>切片数</span>
-              <span>{slices.length}</span>
-            </div>
-            <div className={styles.field}>
-              <span className={styles.fieldLabel}>切片列表</span>
-              <p>{slices.map(s => s.title).join(' → ')}</p>
-            </div>
+            {activeTab === 'info' && (
+              <>
+                <div className={styles.field}>
+                  <span className={styles.fieldLabel}>参与故事线</span>
+                  <ul className={styles.lineList}>
+                    {participatingLines.map(l => (
+                      <li key={l.id}>
+                        <span className={styles.panelDot} style={{ backgroundColor: l.color }} />
+                        {l.name}
+                        <span className={styles.lineType}>{l.type === 'MAIN' ? '主线' : '支线'}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className={styles.field}>
+                  <span className={styles.fieldLabel}>切片数</span>
+                  <span>{slices.length}</span>
+                </div>
+                <div className={styles.field}>
+                  <span className={styles.fieldLabel}>切片列表</span>
+                  <p>{slices.map(s => s.title).join(' → ')}</p>
+                </div>
+              </>
+            )}
+            {activeTab === 'structure' && (
+              <div className={styles.structureOps}>
+                <p className={styles.opsHint}>可用操作：</p>
+                <button type="button" className={styles.opsBtn} disabled>
+                  解离交汇段
+                </button>
+                <button type="button" className={styles.opsBtn} disabled>
+                  添加参与线
+                </button>
+                <button type="button" className={styles.opsBtn} disabled>
+                  移除参与线
+                </button>
+              </div>
+            )}
+            {activeTab === 'cards' && (
+              <div className={styles.cardsList}>
+                <p className={styles.emptyHint}>交汇段暂不支持设定卡</p>
+              </div>
+            )}
           </div>
         </>
       );
@@ -473,9 +593,7 @@ function RightPanel() {
             <span className={styles.panelTitle}>{card.title}</span>
             <span className={styles.panelType}>{card.type}</span>
           </div>
-          <div className={styles.panelTabs}>
-            <button type="button" className={`${styles.tab} ${styles.activeTab}`}>信息</button>
-          </div>
+          {renderTabs(false, false)}
           <div className={styles.panelContent}>
             <div className={styles.field}>
               <span className={styles.fieldLabel}>类型</span>

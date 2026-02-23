@@ -929,6 +929,109 @@
   background: var(--coral-50);
 }
 
+.structureOps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.opsHint {
+  font-size: var(--text-xs);
+  color: var(--slate-500);
+  margin-bottom: var(--space-2);
+}
+
+.opsBtn {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-base);
+  font-size: var(--text-sm);
+  color: var(--slate-600);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  text-align: left;
+}
+
+.opsBtn:hover:not(:disabled) {
+  background: var(--slate-100);
+  border-color: var(--slate-400);
+}
+
+.opsBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dangerBtn {
+  border-color: var(--rose-300);
+  color: var(--rose-600);
+}
+
+.dangerBtn:hover:not(:disabled) {
+  background: var(--rose-50);
+  border-color: var(--rose-400);
+}
+
+.cardsList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.emptyHint {
+  font-size: var(--text-sm);
+  color: var(--slate-400);
+  text-align: center;
+  padding: var(--space-4);
+}
+
+.addCardBtn {
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: var(--text-sm);
+  color: var(--slate-500);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.addCardBtn:hover {
+  border-color: var(--coral-400);
+  color: var(--coral-500);
+}
+
+.cardItems {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.cardItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  transition: background var(--transition-fast);
+}
+
+.cardItem:hover {
+  background: var(--slate-100);
+}
+
+.cardTitle {
+  flex: 1;
+  font-size: var(--text-sm);
+  color: var(--slate-700);
+}
+
+.cardType {
+  font-size: var(--text-xs);
+  color: var(--slate-500);
+}
+
 @media (prefers-color-scheme: dark) {
   .activeLineSelector:hover {
     background: var(--slate-700);
