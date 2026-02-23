@@ -630,7 +630,7 @@ function RightPanel() {
 }
 
 function EditZone() {
-  const { draft, viewState, updateViewState, createSlice, linkSliceToLine } = useOutline();
+  const { draft, viewState, updateViewState, createSlice, linkSliceToLine, focusSlice, reorderSliceInLine } = useOutline();
 
   if (!viewState.editZoneOpen) {
     return null;
@@ -657,6 +657,26 @@ function EditZone() {
     const slice = createSlice('新切片');
     if (activeLineId) {
       linkSliceToLine(activeLineId, slice.id);
+    }
+  };
+
+  const handleSliceClick = (sliceId: ID) => {
+    focusSlice(sliceId);
+    updateViewState({ rightPanelOpen: true });
+  };
+
+  const handleMoveSlice = (sliceId: ID, direction: 'left' | 'right') => {
+    if (!activeLineId) return;
+    const currentIndex = refs.findIndex(r => r.sliceId === sliceId);
+    if (currentIndex === -1) return;
+
+    const newIndex = direction === 'left' 
+      ? Math.max(0, currentIndex - 1) 
+      : Math.min(refs.length - 1, currentIndex + 1);
+    
+    if (newIndex !== currentIndex) {
+      const newPosition = refs[newIndex].position + (direction === 'left' ? -500 : 500);
+      reorderSliceInLine(activeLineId, sliceId, newPosition);
     }
   };
 
@@ -700,9 +720,9 @@ function EditZone() {
       </div>
       <div className={styles.editToolbar}>
         <button type="button" className={styles.toolBtn} onClick={handleAddSlice}>+ 新建切片</button>
-        <button type="button" className={styles.toolBtn}>⇌ 新建交汇段</button>
-        <button type="button" className={styles.toolBtn}>→⊕ 接入交汇段</button>
-        <span className={styles.toolHint}>拖拽重排</span>
+        <button type="button" className={styles.toolBtn} disabled>⇌ 新建交汇段</button>
+        <button type="button" className={styles.toolBtn} disabled>→⊕ 接入交汇段</button>
+        <span className={styles.toolHint}>点击卡片聚焦 · 左右键重排</span>
       </div>
       <div className={styles.timeline}>
         {refs.length === 0 && (
@@ -720,12 +740,39 @@ function EditZone() {
                   <span>SEG-{ref.junctionSegmentId?.slice(0, 6)}</span>
                 </div>
               )}
-              <div className={`${styles.timelineCard} ${isJunction ? styles.junctionCard : ''}`}>
-                {isJunction && <span className={styles.junctionTag}>⇌</span>}
-                <span className={styles.timelineTitle}>{slice.title}</span>
-                {slice.narrativeTime && (
-                  <span className={styles.timelineMeta}>{slice.narrativeTime}</span>
-                )}
+              <div className={styles.timelineCardContainer}>
+                <button
+                  type="button"
+                  className={`${styles.timelineCard} ${isJunction ? styles.junctionCard : ''}`}
+                  onClick={() => handleSliceClick(slice.id)}
+                  title={slice.title}
+                >
+                  {isJunction && <span className={styles.junctionTag}>⇌</span>}
+                  <span className={styles.timelineTitle}>{slice.title}</span>
+                  {slice.narrativeTime && (
+                    <span className={styles.timelineMeta}>{slice.narrativeTime}</span>
+                  )}
+                </button>
+                <div className={styles.cardArrows}>
+                  <button
+                    type="button"
+                    className={styles.arrowBtn}
+                    onClick={() => handleMoveSlice(slice.id, 'left')}
+                    disabled={index === 0}
+                    title="左移"
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.arrowBtn}
+                    onClick={() => handleMoveSlice(slice.id, 'right')}
+                    disabled={index === refs.length - 1}
+                    title="右移"
+                  >
+                    ›
+                  </button>
+                </div>
               </div>
               {isJunction && (index === refs.length - 1 || !refs[index + 1]?.junctionSegmentId) && (
                 <div className={styles.segmentEnd} />

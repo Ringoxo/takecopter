@@ -854,6 +854,50 @@
   align-items: center;
 }
 
+.timelineCardContainer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.cardArrows {
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity var(--transition-fast);
+}
+
+.timelineCardContainer:hover .cardArrows {
+  opacity: 1;
+}
+
+.arrowBtn {
+  width: 20px;
+  height: 16px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--slate-500);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.arrowBtn:hover:not(:disabled) {
+  background: var(--slate-100);
+  border-color: var(--coral-400);
+  color: var(--coral-500);
+}
+
+.arrowBtn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
 .segmentStart {
   margin-right: var(--space-2);
   padding: 2px 6px;
