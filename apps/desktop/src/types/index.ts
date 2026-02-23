@@ -1,4 +1,6 @@
-export type ViewType = 'home' | 'setting' | 'create';
+export type ViewType = 'home' | 'setting' | 'create' | 'outline';
+
+export * from './outline';
 
 export interface Story {
   id: string;
