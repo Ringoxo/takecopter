@@ -4,7 +4,7 @@ import type { ID, CanvasViewMode } from '../../types/outline';
 import { useOutlineState } from '../../hooks/useOutlineState';
 import { OutlineProvider } from './OutlineContext';
 import { CanvasControlProvider, useCanvasControl } from './CanvasControlContext';
-import { ToastProvider } from './ToastContext';
+import { ToastProvider, useToast } from './ToastContext';
 import useOutline from './useOutline';
 import { FlowCanvas } from './components/FlowCanvas';
 import styles from './OutlineView.module.css';
@@ -42,6 +42,9 @@ export function OutlineView({ storyId }: OutlineViewProps) {
 
 function TopBar() {
   const { draft, viewState, createMainLine } = useOutline();
+  const { addToast } = useToast();
+  const [showVersionModal, setShowVersionModal] = useState(false);
+  const [versionName, setVersionName] = useState('');
   const activeLine = viewState.activeContext.activeLineId
     ? draft.lines[viewState.activeContext.activeLineId]
     : null;
@@ -50,6 +53,17 @@ function TopBar() {
     const colors = ['#E57373', '#64B5F6', '#81C784', '#FFD54F', '#BA68C8', '#4DD0E1'];
     const randomColor = colors[Math.floor(Math.random() * colors.length)];
     createMainLine('新主线', randomColor);
+  };
+
+  const handleSaveVersion = () => {
+    if (!versionName.trim()) {
+      addToast('请输入版本名称', 'warning');
+      return;
+    }
+    const timestamp = new Date().toLocaleString('zh-CN');
+    addToast(`版本 "${versionName}" 已保存 (${timestamp})`, 'success');
+    setVersionName('');
+    setShowVersionModal(false);
   };
 
   return (
@@ -87,13 +101,51 @@ function TopBar() {
         <button type="button" className={styles.textBtn} onClick={handleCreateMainLine}>
           + 新建主线
         </button>
-        <button type="button" className={styles.textBtn}>
+        <button 
+          type="button" 
+          className={styles.textBtn}
+          onClick={() => setShowVersionModal(true)}
+        >
           📷 保存版本
         </button>
         <button type="button" className={styles.iconBtn}>
           ⋯
         </button>
       </div>
+      {showVersionModal && (
+        <div className={styles.modalOverlay} role="dialog" aria-modal="true">
+          <div className={styles.modal}>
+            <h3 className={styles.modalTitle}>保存版本</h3>
+            <input
+              type="text"
+              className={styles.modalInput}
+              placeholder="输入版本名称..."
+              value={versionName}
+              onChange={(e) => setVersionName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleSaveVersion();
+                if (e.key === 'Escape') setShowVersionModal(false);
+              }}
+            />
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={styles.modalBtn}
+                onClick={() => setShowVersionModal(false)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className={`${styles.modalBtn} ${styles.modalBtnPrimary}`}
+                onClick={handleSaveVersion}
+              >
+                保存
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

@@ -1294,3 +1294,77 @@
   background: var(--slate-200);
   color: var(--slate-600);
 }
+
+.modalOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal {
+  background: var(--bg-elevated);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  min-width: 320px;
+  box-shadow: var(--shadow-xl);
+}
+
+.modalTitle {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--slate-800);
+  margin-bottom: var(--space-4);
+}
+
+.modalInput {
+  width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-base);
+  color: var(--slate-700);
+  background: var(--bg-base);
+}
+
+.modalInput:focus {
+  outline: none;
+  border-color: var(--coral-400);
+  box-shadow: 0 0 0 2px var(--coral-100);
+}
+
+.modalActions {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  justify-content: flex-end;
+}
+
+.modalBtn {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-base);
+  font-size: var(--text-sm);
+  color: var(--slate-600);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.modalBtn:hover {
+  background: var(--slate-100);
+}
+
+.modalBtnPrimary {
+  background: var(--coral-500);
+  border-color: var(--coral-500);
+  color: white;
+}
+
+.modalBtnPrimary:hover {
+  background: var(--coral-600);
+  border-color: var(--coral-600);
+}
