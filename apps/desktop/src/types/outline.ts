@@ -24,12 +24,13 @@ export type ISODateString = string;
  * 故事线类型。
  * 类型在创建时确定，后续不因结构变更而改变。
  */
-export enum LineType {
+export const LineType = {
   /** 主线：无前置依赖，作为叙事起点 */
-  MAIN = 'MAIN',
+  MAIN: 'MAIN',
   /** 支线：从某条故事线的某个切片派生而出 */
-  BRANCH = 'BRANCH',
-}
+  BRANCH: 'BRANCH',
+} as const;
+export type LineType = typeof LineType[keyof typeof LineType];
 
 /**
  * 切片的业务状态。
@@ -42,48 +43,51 @@ export enum LineType {
  *       ↓ 保留区清理                ↓ 彻底删除
  *                          PURGED
  */
-export enum SliceStatus {
+export const SliceStatus = {
   /** 在线：被至少 1 条故事线引用 */
-  ATTACHED = 'ATTACHED',
+  ATTACHED: 'ATTACHED',
   /** 交汇：被 2 条及以上故事线共享（隶属于交汇段） */
-  JUNCTIONED = 'JUNCTIONED',
+  JUNCTIONED: 'JUNCTIONED',
   /** 游离：不被任何故事线引用，但未被删除 */
-  FLOATING = 'FLOATING',
+  FLOATING: 'FLOATING',
   /** 保留区：游离切片中用户明确保留的集合 */
-  ORPHANAGE = 'ORPHANAGE',
+  ORPHANAGE: 'ORPHANAGE',
   /** 回收站：软删除，30 天后可彻底删除 */
-  TRASH = 'TRASH',
+  TRASH: 'TRASH',
   /** 彻底删除：不可恢复 */
-  PURGED = 'PURGED',
-}
+  PURGED: 'PURGED',
+} as const;
+export type SliceStatus = typeof SliceStatus[keyof typeof SliceStatus];
 
 /**
  * 设定卡类型（大纲专用）。
  * 用户可自定义扩展。
  */
-export enum OutlineCardType {
-  CHARACTER = 'CHARACTER',
-  LOCATION = 'LOCATION',
-  ORGANIZATION = 'ORGANIZATION',
-  RULE = 'RULE',
-  ITEM = 'ITEM',
-  CUSTOM = 'CUSTOM',
-}
+export const OutlineCardType = {
+  CHARACTER: 'CHARACTER',
+  LOCATION: 'LOCATION',
+  ORGANIZATION: 'ORGANIZATION',
+  RULE: 'RULE',
+  ITEM: 'ITEM',
+  CUSTOM: 'CUSTOM',
+} as const;
+export type OutlineCardType = typeof OutlineCardType[keyof typeof OutlineCardType];
 
 /**
  * 切片-设定卡关联类型。
  * 支持多选，支持用户自定义。
  */
-export enum CardLinkType {
-  APPEARS = 'APPEARS',
-  MENTIONS = 'MENTIONS',
-  CHANGES = 'CHANGES',
-  FIRST_APPEARANCE = 'FIRST_APPEARANCE',
-  DEATH = 'DEATH',
-  TRANSFORM = 'TRANSFORM',
-  LEAVES = 'LEAVES',
-  CUSTOM = 'CUSTOM',
-}
+export const CardLinkType = {
+  APPEARS: 'APPEARS',
+  MENTIONS: 'MENTIONS',
+  CHANGES: 'CHANGES',
+  FIRST_APPEARANCE: 'FIRST_APPEARANCE',
+  DEATH: 'DEATH',
+  TRANSFORM: 'TRANSFORM',
+  LEAVES: 'LEAVES',
+  CUSTOM: 'CUSTOM',
+} as const;
+export type CardLinkType = typeof CardLinkType[keyof typeof CardLinkType];
 
 // ──────────────────────────────────────────────────────────
 // § 2 核心实体
@@ -154,6 +158,7 @@ export interface LineSliceRef {
   /** 若该切片属于某个交汇段，记录交汇段 ID */
   junctionSegmentId?: ID | null;
   createdAt: ISODateString;
+  updatedAt?: ISODateString;
 }
 
 /**
@@ -205,7 +210,7 @@ export interface CardLink {
 /**
  * 焦点对象类型。
  */
-export type FocusType = 'LINE' | 'SEGMENT' | 'SLICE' | null;
+export type FocusType = 'LINE' | 'SEGMENT' | 'SLICE' | 'CARD' | null;
 
 /**
  * 激活线与焦点状态（会话级，不持久化）。

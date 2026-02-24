@@ -377,7 +377,8 @@ function RightPanel() {
     moveSliceToTrash,
     unlinkSliceFromLine,
     linkCardToSlice,
-    unlinkCardFromSlice
+    unlinkCardFromSlice,
+    breakJunctionSegment
   } = useOutline();
   const [activeTab, setActiveTab] = useState<'info' | 'structure' | 'cards'>('info');
   const [editingField, setEditingField] = useState<string | null>(null);

@@ -8,7 +8,8 @@ export interface JunctionSegmentNodeData {
 	sliceCount: number;
 }
 
-function JunctionSegmentNodeComponent({ data }: NodeProps<{ data: JunctionSegmentNodeData }>) {
+function JunctionSegmentNodeComponent(props: NodeProps) {
+	const data = props.data as unknown as JunctionSegmentNodeData;
 	const { segmentId, participatingLines, sliceCount } = data;
 
 	return (
