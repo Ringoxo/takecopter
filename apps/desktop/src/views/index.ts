@@ -1,4 +1,5 @@
 export { HomeView } from './HomeView';
+export { OutlineView } from './OutlineView';
 export { SettingView } from './SettingView';
 export { CreateView } from './CreateView';
 export { ProjectSetupView } from './ProjectSetupView';

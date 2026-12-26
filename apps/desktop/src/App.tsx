@@ -1,9 +1,9 @@
+import { useState } from 'react';
+import { AppShell } from './components/layout';
 import { useAppState } from './hooks/useAppState';
 import { useProjectData } from './hooks/useProjectData';
-import { AppShell } from './components/layout';
-import { HomeView, SettingView, CreateView, ProjectSetupView, RenameStoryDialog, NewStoryDialog, DeleteStoryDialog } from './views';
-import { useState } from 'react';
 import './index.css';
+import { CreateView, DeleteStoryDialog, HomeView, NewStoryDialog, OutlineView, ProjectSetupView, RenameStoryDialog, SettingView } from './views';
 
 function App() {
   const { currentView, setView, selectedStoryId, selectStory } = useAppState();
@@ -264,6 +264,31 @@ function App() {
           <CreateView
             key={`create-${selectedStoryId}`}
             treeData={currentTree}
+            onTreeChange={(tree) => saveTreeData(selectedStoryId, tree)}
+          />
+        ) : (
+          <HomeView
+            stories={stories}
+            onStorySelect={handleStorySelect}
+            onCreateStory={handleOpenCreateStoryDialog}
+            isCreatingStory={isCreatingStory}
+            onExportProject={exportProjectFile}
+            onBackupLocalDatabase={handleBackupLocalDatabase}
+            onRelinkLocalDatabase={handleRelinkLocalDatabase}
+            onImportProject={handleImportProject}
+            onOpenStoryFolder={handleOpenStoryFolder}
+            onOpenStoryDatabase={handleOpenStoryDatabase}
+            onExportStory={handleExportStory}
+            onRenameStory={handleRenameStory}
+            onDeleteStory={handleDeleteStoryRequest}
+          />
+        );
+      case 'outline':
+        return selectedStoryId ? (
+          <OutlineView
+            key={`outline-${selectedStoryId}`}
+            treeData={currentTree}
+            settingCards={currentCards}
             onTreeChange={(tree) => saveTreeData(selectedStoryId, tree)}
           />
         ) : (
