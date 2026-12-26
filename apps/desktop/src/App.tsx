@@ -1,9 +1,9 @@
+import { useState } from 'react';
+import { AppShell } from './components/layout';
 import { useAppState } from './hooks/useAppState';
 import { useProjectData } from './hooks/useProjectData';
-import { AppShell } from './components/layout';
-import { HomeView, SettingView, CreateView, ProjectSetupView, RenameStoryDialog, NewStoryDialog, DeleteStoryDialog } from './views';
-import { useState } from 'react';
 import './index.css';
+import { CreateView, DeleteStoryDialog, HomeView, NewStoryDialog, ProjectSetupView, RenameStoryDialog, SettingView } from './views';
 
 function App() {
   const { currentView, setView, selectedStoryId, selectStory } = useAppState();
@@ -264,7 +264,9 @@ function App() {
           <CreateView
             key={`create-${selectedStoryId}`}
             treeData={currentTree}
+            settingCards={currentCards}
             onTreeChange={(tree) => saveTreeData(selectedStoryId, tree)}
+            onSettingCardsChange={(cards) => saveSettingCards(selectedStoryId, cards)}
           />
         ) : (
           <HomeView

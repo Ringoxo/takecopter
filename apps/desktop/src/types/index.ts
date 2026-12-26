@@ -132,6 +132,18 @@ export interface TreeNode {
   id: string;
   type: 'ep' | 'scene' | 'shot' | 'take';
   title: string;
+  description?: string;
+  content?: string;
+  timelineRole?: 'main' | 'branch';
+  branchLabel?: string;
+  anchorEventCardIds?: string[];
+  linkedSettingCardIds?: string[];
+  eventBindings?: Array<{
+    eventCardId: string;
+    branchNodeIds: string[];
+    linkedSettingCardIds: string[];
+  }>;
+  aiGuideNotes?: string[];
   children: TreeNode[];
   isSelected?: boolean;
 }

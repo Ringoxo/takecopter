@@ -1,13 +1,35 @@
-import { useCallback, useState } from 'react';
-import { Card, Panel, Button } from '../components/ui';
-import type { TreeNode } from '../types';
+import { useCallback, useMemo, useState } from 'react';
+import { Button, Card, Panel } from '../components/ui';
+import type { SettingCard, TreeNode } from '../types';
 import styles from './CreateView.module.css';
 
+interface CreateViewProps {
+  treeData: TreeNode[];
+  settingCards: SettingCard[];
+  onTreeChange: (tree: TreeNode[]) => void;
+  onSettingCardsChange: (cards: SettingCard[]) => void;
+}
+
+interface GraphNode {
+  node: TreeNode;
+  depth: number;
+  parentId?: string;
+}
+
+interface AiSuggestion {
+  id: string;
+  title: string;
+  detail: string;
+  kind: 'add-anchor' | 'add-branch' | 'link-setting' | 'add-conflict-note';
+  status: 'pending' | 'accepted' | 'dismissed';
+  targetSettingId?: string;
+}
+
 const typeIcons: Record<TreeNode['type'], string> = {
-  ep: '集',
-  scene: '场',
-  shot: '镜',
-  take: '拍',
+  ep: 'EP',
+  scene: 'SC',
+  shot: 'SH',
+  take: 'TK',
 };
 
 const typeColors: Record<TreeNode['type'], string> = {
@@ -17,10 +39,14 @@ const typeColors: Record<TreeNode['type'], string> = {
   take: 'var(--amber-400)',
 };
 
-interface CreateViewProps {
-  treeData: TreeNode[];
-  onTreeChange: (tree: TreeNode[]) => void;
-}
+const settingTypeLabel: Record<SettingCard['type'], string> = {
+  character: '角色',
+  location: '地点',
+  item: '道具',
+  event: '事件',
+};
+
+const settingColorPalette = ['var(--coral-400)', 'var(--violet-400)', 'var(--teal-400)', 'var(--amber-400)', 'var(--rose-400)'];
 
 function cloneTree(nodes: TreeNode[]): TreeNode[] {
   return nodes.map((node) => ({
@@ -60,7 +86,6 @@ function updateNode(nodes: TreeNode[], id: string, updater: (node: TreeNode) => 
     if (node.id === id) {
       return updater(node);
     }
-
     return {
       ...node,
       children: updateNode(node.children, id, updater),
@@ -68,64 +93,135 @@ function updateNode(nodes: TreeNode[], id: string, updater: (node: TreeNode) => 
   });
 }
 
-function createNode(type: TreeNode['type'], index: number): TreeNode {
-  const map: Record<TreeNode['type'], string> = {
-    ep: '新集',
-    scene: '新场景',
-    shot: '新镜头',
-    take: '新拍次',
-  };
+function flattenVisibleNodes(nodes: TreeNode[], expanded: Set<string>, depth = 0, parentId?: string, acc: GraphNode[] = []): GraphNode[] {
+  for (const node of nodes) {
+    acc.push({ node, depth, parentId });
+    if (node.children.length > 0 && expanded.has(node.id)) {
+      flattenVisibleNodes(node.children, expanded, depth + 1, node.id, acc);
+    }
+  }
+  return acc;
+}
 
+function collectBranchNodes(nodes: TreeNode[], acc: TreeNode[] = []): TreeNode[] {
+  for (const node of nodes) {
+    if (node.timelineRole === 'branch') {
+      acc.push(node);
+    }
+    collectBranchNodes(node.children, acc);
+  }
+  return acc;
+}
+
+function createNode(type: TreeNode['type'], index: number, timelineRole: 'main' | 'branch' = 'main', branchLabel?: string): TreeNode {
+  const map: Record<TreeNode['type'], string> = {
+    ep: '章节',
+    scene: '场景',
+    shot: '镜头',
+    take: '拍次',
+  };
   const idPrefix: Record<TreeNode['type'], string> = {
     ep: 'ep',
     scene: 'sc',
     shot: 'sh',
     take: 'tk',
   };
-
   return {
     id: `${idPrefix[type]}-${Date.now()}-${index}`,
     type,
     title: `${map[type]} ${index}`,
     children: [],
+    timelineRole,
+    branchLabel,
+    description: '',
+    content: '',
+    linkedSettingCardIds: [],
+    anchorEventCardIds: [],
+    eventBindings: [],
+    aiGuideNotes: [],
     ...(type === 'take' ? { isSelected: false } : {}),
   };
 }
 
-function clearTakeSelection(nodes: TreeNode[]): TreeNode[] {
-  return nodes.map((node) => {
-    const base: TreeNode = {
-      ...node,
-      children: clearTakeSelection(node.children),
-    };
-
-    if (base.type === 'take') {
-      return {
-        ...base,
-        isSelected: false,
-      };
-    }
-
-    return base;
-  });
+function makeLocalSettingCard(type: SettingCard['type'], title: string, index: number): SettingCard {
+  return {
+    id: `card-local-${Date.now()}-${index}`,
+    title,
+    type,
+    summary: '',
+    color: settingColorPalette[index % settingColorPalette.length],
+    position: {
+      x: 120 + (index % 5) * 56,
+      y: 100 + (index % 4) * 56,
+    },
+    relations: [],
+  };
 }
 
-export function CreateView({ treeData, onTreeChange }: CreateViewProps) {
-  const [selectedNode, setSelectedNode] = useState<TreeNode | null>(null);
-  const [isEditingOutline, setIsEditingOutline] = useState(false);
-  const [outlineDraft, setOutlineDraft] = useState(treeData[0]?.title ?? '故事大纲');
+export function CreateView({ treeData, settingCards, onTreeChange, onSettingCardsChange }: CreateViewProps) {
+  const [selectedNodeId, setSelectedNodeId] = useState(treeData[0]?.id ?? '');
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(() => {
     const ids = new Set<string>();
-    treeData.slice(0, 1).forEach((root) => {
+    treeData.slice(0, 2).forEach((root) => {
       ids.add(root.id);
-      root.children.slice(0, 1).forEach((scene) => {
-        ids.add(scene.id);
-      });
     });
     return ids;
   });
+  const [outlineDraft, setOutlineDraft] = useState(treeData[0]?.title ?? '霓虹之潮');
+  const [isEditingOutline, setIsEditingOutline] = useState(false);
+  const [selectedReferenceCardId, setSelectedReferenceCardId] = useState('');
+  const [selectedAnchorEventId, setSelectedAnchorEventId] = useState('');
+  const [selectedBindingEventId, setSelectedBindingEventId] = useState('');
+  const [aiSuggestions, setAiSuggestions] = useState<AiSuggestion[]>([]);
 
-  const toggleExpand = (id: string) => {
+  const visibleNodes = useMemo(() => flattenVisibleNodes(treeData, expandedNodes), [expandedNodes, treeData]);
+  const selectedNode = useMemo(() => {
+    if (!selectedNodeId) {
+      return treeData[0] ?? null;
+    }
+    return findNode(treeData, selectedNodeId) ?? treeData[0] ?? null;
+  }, [selectedNodeId, treeData]);
+  const branchNodes = useMemo(() => collectBranchNodes(treeData), [treeData]);
+  const eventCards = useMemo(() => settingCards.filter((card) => card.type === 'event'), [settingCards]);
+
+  const selectedLinkedCards = useMemo(() => {
+    if (!selectedNode) {
+      return [] as SettingCard[];
+    }
+    const ids = new Set(selectedNode.linkedSettingCardIds ?? []);
+    return settingCards.filter((card) => ids.has(card.id));
+  }, [selectedNode, settingCards]);
+
+  const selectedAnchorCards = useMemo(() => {
+    if (!selectedNode) {
+      return [] as SettingCard[];
+    }
+    const ids = new Set(selectedNode.anchorEventCardIds ?? []);
+    return eventCards.filter((card) => ids.has(card.id));
+  }, [eventCards, selectedNode]);
+
+  const commitTree = useCallback(
+    (next: TreeNode[], nextSelectedId?: string) => {
+      onTreeChange(next);
+      if (nextSelectedId) {
+        setSelectedNodeId(nextSelectedId);
+      }
+    },
+    [onTreeChange]
+  );
+
+  const updateSelectedNode = useCallback(
+    (updater: (node: TreeNode) => TreeNode) => {
+      if (!selectedNode) {
+        return;
+      }
+      const next = updateNode(cloneTree(treeData), selectedNode.id, updater);
+      commitTree(next, selectedNode.id);
+    },
+    [commitTree, selectedNode, treeData]
+  );
+
+  const toggleExpand = useCallback((id: string) => {
     setExpandedNodes((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
@@ -135,46 +231,24 @@ export function CreateView({ treeData, onTreeChange }: CreateViewProps) {
       }
       return next;
     });
-  };
+  }, []);
 
-  const outlineTitle = treeData[0]?.title ?? '故事大纲';
-
-  const commitTree = useCallback(
-    (next: TreeNode[], nextSelectedId?: string | null) => {
-      onTreeChange(next);
-      if (nextSelectedId === null) {
-        setSelectedNode(null);
-        return;
-      }
-      if (!nextSelectedId) {
-        return;
-      }
-      const found = findNode(next, nextSelectedId);
-      setSelectedNode(found);
-    },
-    [onTreeChange]
-  );
-
-  const addNodeFromSelection = () => {
+  const addNodeFromSelection = useCallback(() => {
     const snapshot = cloneTree(treeData);
-
     if (!selectedNode) {
-      const nextNode = createNode('ep', snapshot.length + 1);
+      const nextNode = createNode('ep', snapshot.length + 1, 'main');
       commitTree([nextNode, ...snapshot], nextNode.id);
       setExpandedNodes((prev) => new Set(prev).add(nextNode.id));
       return;
     }
 
-    const selectedId = selectedNode.id;
-    const selectedType = selectedNode.type;
-    const parent = findParent(snapshot, selectedId);
-
-    if (selectedType === 'take') {
+    if (selectedNode.type === 'take') {
+      const parent = findParent(snapshot, selectedNode.id);
       if (!parent) {
         return;
       }
-      const siblingCount = parent.children.filter((item) => item.type === 'take').length + 1;
-      const nextNode = createNode('take', siblingCount);
+      const count = parent.children.filter((child) => child.type === 'take').length + 1;
+      const nextNode = createNode('take', count, selectedNode.timelineRole ?? 'main', selectedNode.branchLabel);
       const next = updateNode(snapshot, parent.id, (node) => ({
         ...node,
         children: [...node.children, nextNode],
@@ -188,346 +262,654 @@ export function CreateView({ treeData, onTreeChange }: CreateViewProps) {
       scene: 'shot',
       shot: 'take',
     };
-
-    const nextType = nextTypeMap[selectedType];
-    const siblingCount = selectedNode.children.filter((item) => item.type === nextType).length + 1;
-    const nextNode = createNode(nextType, siblingCount);
-    const next = updateNode(snapshot, selectedId, (node) => ({
+    const nextType = nextTypeMap[selectedNode.type];
+    const count = selectedNode.children.filter((child) => child.type === nextType).length + 1;
+    const nextNode = createNode(nextType, count, selectedNode.timelineRole ?? 'main', selectedNode.branchLabel);
+    const next = updateNode(snapshot, selectedNode.id, (node) => ({
       ...node,
       children: [...node.children, nextNode],
     }));
-
-    setExpandedNodes((prev) => new Set(prev).add(selectedId));
+    setExpandedNodes((prev) => new Set(prev).add(selectedNode.id));
     commitTree(next, nextNode.id);
-  };
+  }, [commitTree, selectedNode, treeData]);
 
-  const saveOutlineTitle = () => {
+  const createBranchFromSelected = useCallback(() => {
+    if (!selectedNode || selectedNode.type === 'take') {
+      return false;
+    }
+    if ((selectedNode.timelineRole ?? 'main') === 'branch') {
+      return false;
+    }
+
+    const nextTypeMap: Record<'ep' | 'scene' | 'shot', TreeNode['type']> = {
+      ep: 'scene',
+      scene: 'shot',
+      shot: 'take',
+    };
+    const nextType = nextTypeMap[selectedNode.type];
+    const branchCount = branchNodes.length + 1;
+    const nextNode = createNode(nextType, selectedNode.children.length + 1, 'branch', `支线 ${branchCount}`);
+    const next = updateNode(cloneTree(treeData), selectedNode.id, (node) => ({
+      ...node,
+      children: [...node.children, nextNode],
+    }));
+    setExpandedNodes((prev) => new Set(prev).add(selectedNode.id));
+    commitTree(next, nextNode.id);
+    return true;
+  }, [branchNodes.length, commitTree, selectedNode, treeData]);
+
+  const saveOutlineTitle = useCallback(() => {
     const nextTitle = outlineDraft.trim();
     if (!nextTitle) {
       return;
     }
-
     if (treeData.length === 0) {
-      const rootNode: TreeNode = {
-        id: `ep-${Date.now()}`,
-        type: 'ep',
-        title: nextTitle,
-        children: [],
-      };
+      const rootNode = createNode('ep', 1, 'main');
+      rootNode.title = nextTitle;
       commitTree([rootNode], rootNode.id);
       setExpandedNodes((prev) => new Set(prev).add(rootNode.id));
       setIsEditingOutline(false);
       return;
     }
-
     const rootId = treeData[0].id;
     const next = updateNode(cloneTree(treeData), rootId, (node) => ({
       ...node,
       title: nextTitle,
     }));
-    commitTree(next, rootId);
+    commitTree(next, selectedNode?.id);
     setIsEditingOutline(false);
-  };
+  }, [commitTree, outlineDraft, selectedNode?.id, treeData]);
 
-  const handleTitleChange = (value: string) => {
+  const createSettingCard = useCallback(
+    (type: SettingCard['type'], title: string) => {
+      const created = makeLocalSettingCard(type, title, settingCards.length + 1);
+      onSettingCardsChange([...settingCards, created]);
+      return created;
+    },
+    [onSettingCardsChange, settingCards]
+  );
+
+  const addLinkedSetting = useCallback(
+    (settingId: string) => {
+      if (!settingId) {
+        return;
+      }
+      updateSelectedNode((node) => ({
+        ...node,
+        linkedSettingCardIds: Array.from(new Set([...(node.linkedSettingCardIds ?? []), settingId])),
+      }));
+      setSelectedReferenceCardId('');
+    },
+    [updateSelectedNode]
+  );
+
+  const createAndLinkSetting = useCallback(
+    (type: SettingCard['type']) => {
+      if (!selectedNode) {
+        return;
+      }
+      const created = createSettingCard(type, `${selectedNode.title} ${settingTypeLabel[type]}`);
+      addLinkedSetting(created.id);
+    },
+    [addLinkedSetting, createSettingCard, selectedNode]
+  );
+
+  const removeLinkedSetting = useCallback(
+    (settingId: string) => {
+      updateSelectedNode((node) => ({
+        ...node,
+        linkedSettingCardIds: (node.linkedSettingCardIds ?? []).filter((id) => id !== settingId),
+      }));
+    },
+    [updateSelectedNode]
+  );
+
+  const addAnchorEvent = useCallback(
+    (eventId: string) => {
+      if (!eventId) {
+        return;
+      }
+      updateSelectedNode((node) => ({
+        ...node,
+        anchorEventCardIds: Array.from(new Set([...(node.anchorEventCardIds ?? []), eventId])),
+      }));
+      setSelectedAnchorEventId('');
+    },
+    [updateSelectedNode]
+  );
+
+  const createAnchorEvent = useCallback(() => {
     if (!selectedNode) {
       return;
     }
+    const created = createSettingCard('event', `${selectedNode.title} 锚点事件`);
+    addAnchorEvent(created.id);
+  }, [addAnchorEvent, createSettingCard, selectedNode]);
 
-    const nextTitle = value.trim();
-    if (!nextTitle) {
+  const removeAnchorEvent = useCallback(
+    (eventId: string) => {
+      updateSelectedNode((node) => ({
+        ...node,
+        anchorEventCardIds: (node.anchorEventCardIds ?? []).filter((id) => id !== eventId),
+        eventBindings: (node.eventBindings ?? []).filter((binding) => binding.eventCardId !== eventId),
+      }));
+    },
+    [updateSelectedNode]
+  );
+
+  const ensureBinding = useCallback(
+    (eventId: string) => {
+      if (!eventId) {
+        return;
+      }
+      updateSelectedNode((node) => {
+        const exists = (node.eventBindings ?? []).some((binding) => binding.eventCardId === eventId);
+        if (exists) {
+          return node;
+        }
+        return {
+          ...node,
+          eventBindings: [
+            ...(node.eventBindings ?? []),
+            {
+              eventCardId: eventId,
+              branchNodeIds: [],
+              linkedSettingCardIds: [],
+            },
+          ],
+        };
+      });
+      setSelectedBindingEventId('');
+    },
+    [updateSelectedNode]
+  );
+
+  const removeBinding = useCallback(
+    (eventId: string) => {
+      updateSelectedNode((node) => ({
+        ...node,
+        eventBindings: (node.eventBindings ?? []).filter((binding) => binding.eventCardId !== eventId),
+      }));
+    },
+    [updateSelectedNode]
+  );
+
+  const toggleBindingBranch = useCallback(
+    (eventId: string, branchId: string) => {
+      updateSelectedNode((node) => ({
+        ...node,
+        eventBindings: (node.eventBindings ?? []).map((binding) => {
+          if (binding.eventCardId !== eventId) {
+            return binding;
+          }
+          const has = binding.branchNodeIds.includes(branchId);
+          return {
+            ...binding,
+            branchNodeIds: has ? binding.branchNodeIds.filter((id) => id !== branchId) : [...binding.branchNodeIds, branchId],
+          };
+        }),
+      }));
+    },
+    [updateSelectedNode]
+  );
+
+  const toggleBindingSetting = useCallback(
+    (eventId: string, settingId: string) => {
+      updateSelectedNode((node) => ({
+        ...node,
+        eventBindings: (node.eventBindings ?? []).map((binding) => {
+          if (binding.eventCardId !== eventId) {
+            return binding;
+          }
+          const has = binding.linkedSettingCardIds.includes(settingId);
+          return {
+            ...binding,
+            linkedSettingCardIds: has
+              ? binding.linkedSettingCardIds.filter((id) => id !== settingId)
+              : [...binding.linkedSettingCardIds, settingId],
+          };
+        }),
+      }));
+    },
+    [updateSelectedNode]
+  );
+
+  const generateAiSuggestions = useCallback(() => {
+    if (!selectedNode) {
       return;
     }
+    const suggestions: AiSuggestion[] = [];
 
-    const next = updateNode(cloneTree(treeData), selectedNode.id, (node) => ({
-      ...node,
-      title: nextTitle,
-    }));
-    commitTree(next, selectedNode.id);
-  };
-
-  const selectTake = (takeId: string) => {
-    if (!selectedNode || selectedNode.type !== 'shot') {
-      return;
+    if ((selectedNode.anchorEventCardIds ?? []).length === 0) {
+      suggestions.push({
+        id: `${Date.now()}-anchor`,
+        title: '建议添加转折锚点',
+        detail: '当前节点缺少关键转折事件，建议插入一个“决策型锚点”以增强剧情抓力。',
+        kind: 'add-anchor',
+        status: 'pending',
+      });
     }
 
-    const shotId = selectedNode.id;
-    const normalized = clearTakeSelection(cloneTree(treeData));
-    const next = updateNode(normalized, shotId, (node) => ({
-      ...node,
-      children: node.children.map((child) => ({
-        ...child,
-        isSelected: child.id === takeId,
-      })),
-    }));
+    if ((selectedNode.timelineRole ?? 'main') === 'main' && selectedNode.type !== 'take') {
+      const hasBranchChild = selectedNode.children.some((child) => (child.timelineRole ?? 'main') === 'branch');
+      if (!hasBranchChild) {
+        suggestions.push({
+          id: `${Date.now()}-branch`,
+          title: '建议创建支线分叉',
+          detail: '该主线节点具备分叉潜力，可创建一条支线测试另一种叙事结果。',
+          kind: 'add-branch',
+          status: 'pending',
+        });
+      }
+    }
 
-    commitTree(next, shotId);
-  };
+    if ((selectedNode.linkedSettingCardIds ?? []).length === 0) {
+      const candidate = settingCards.find((card) => card.type !== 'event');
+      if (candidate) {
+        suggestions.push({
+          id: `${Date.now()}-setting`,
+          title: '建议补充设定引用',
+          detail: `建议关联「${candidate.title}」，提升该节点世界信息密度。`,
+          kind: 'link-setting',
+          targetSettingId: candidate.id,
+          status: 'pending',
+        });
+      }
+    }
 
-  const renderTree = (nodes: TreeNode[], depth = 0) => {
-    return nodes.map((node, index) => {
-      const isExpanded = expandedNodes.has(node.id);
-      const isSelected = selectedNode?.id === node.id;
-      const hasChildren = node.children.length > 0;
+    if (!selectedNode.description?.trim()) {
+      suggestions.push({
+        id: `${Date.now()}-conflict`,
+        title: '建议补充冲突句',
+        detail: '可添加一句“角色目标 vs 阻力”的冲突描述，增强故事推进驱动力。',
+        kind: 'add-conflict-note',
+        status: 'pending',
+      });
+    }
 
-      return (
-        <div key={node.id} style={{ animationDelay: `${index * 30}ms` }} className={styles.treeNodeWrapper}>
-          <button
-            className={`${styles.treeNode} ${isSelected ? styles.selected : ''}`}
-            style={{ paddingLeft: `${depth * 20 + 12}px` }}
-            onClick={() => setSelectedNode(node)}
-            aria-expanded={hasChildren ? isExpanded : undefined}
-          >
-            {hasChildren && (
-              <span
-                className={`${styles.expandIcon} ${isExpanded ? styles.expanded : ''}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  toggleExpand(node.id);
-                }}
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <polyline points="9,18 15,12 9,6" />
-                </svg>
-              </span>
-            )}
-            {!hasChildren && <span className={styles.expandPlaceholder} />}
+    setAiSuggestions(suggestions);
+  }, [selectedNode, settingCards]);
 
-            <span className={styles.nodeType} style={{ background: typeColors[node.type] }}>
-              {typeIcons[node.type]}
-            </span>
-            <span className={styles.nodeTitle}>{node.title}</span>
-            {node.isSelected && <span className={styles.selectedBadge}>已采用</span>}
-          </button>
+  const applySuggestion = useCallback(
+    (suggestion: AiSuggestion) => {
+      if (!selectedNode) {
+        return;
+      }
+      if (suggestion.kind === 'add-anchor') {
+        createAnchorEvent();
+      } else if (suggestion.kind === 'add-branch') {
+        createBranchFromSelected();
+      } else if (suggestion.kind === 'link-setting' && suggestion.targetSettingId) {
+        addLinkedSetting(suggestion.targetSettingId);
+      } else if (suggestion.kind === 'add-conflict-note') {
+        updateSelectedNode((node) => ({
+          ...node,
+          description: `${node.description?.trim() ? `${node.description} ` : ''}冲突：主角必须在时间耗尽前完成选择。`,
+        }));
+      }
 
-          {hasChildren && isExpanded && <div className={styles.treeChildren}>{renderTree(node.children, depth + 1)}</div>}
-        </div>
-      );
-    });
-  };
+      setAiSuggestions((prev) => prev.map((item) => (item.id === suggestion.id ? { ...item, status: 'accepted' } : item)));
+    },
+    [addLinkedSetting, createAnchorEvent, createBranchFromSelected, selectedNode, updateSelectedNode]
+  );
 
   return (
-    <div className={styles.container}>
-      <Panel side="left" width="280px" className={styles.treePanel}>
+    <div className={styles.page}>
+      <div className={styles.bgMesh} aria-hidden="true" />
+      <div className={styles.bgGlowA} aria-hidden="true" />
+      <div className={styles.bgGlowB} aria-hidden="true" />
+
+      <Panel side="left" width="340px" className={styles.leftPanel}>
         <div className={styles.panelHeader}>
-          <h3>结构树</h3>
-          <Button variant="ghost" size="sm" onClick={addNodeFromSelection}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={styles.btnIcon}>
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            新增
-          </Button>
+          <div>
+            <p className={styles.panelEyebrow}>Story Graph</p>
+            <h3>多彩叙事分支图</h3>
+          </div>
+          <Button type="button" variant="ghost" size="sm" onClick={addNodeFromSelection}>+ 节点</Button>
         </div>
 
-        <div className={styles.outlineHeader}>
+        <div className={styles.outlineTitleBlock}>
           {isEditingOutline ? (
             <div className={styles.outlineEditor}>
               <input
                 value={outlineDraft}
-                onChange={(event) => setOutlineDraft(event.target.value)}
                 className={styles.outlineInput}
+                onChange={(event) => setOutlineDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     saveOutlineTitle();
                   }
-                  if (event.key === 'Escape') {
-                    setIsEditingOutline(false);
-                  }
                 }}
               />
-              <Button size="sm" variant="secondary" onClick={saveOutlineTitle}>保存</Button>
+              <Button type="button" variant="secondary" size="sm" onClick={saveOutlineTitle}>保存</Button>
             </div>
           ) : (
-            <>
-              <h4>{outlineTitle}</h4>
-              <button
-                className={styles.outlineEdit}
-                aria-label="编辑故事线"
-                onClick={() => {
-                  setOutlineDraft(outlineTitle);
-                  setIsEditingOutline(true);
-                }}
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                  <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                </svg>
-              </button>
-            </>
+            <button
+              type="button"
+              className={styles.outlineTitleButton}
+              onClick={() => {
+                setOutlineDraft(treeData[0]?.title ?? '霓虹之潮');
+                setIsEditingOutline(true);
+              }}
+            >
+              <span>{treeData[0]?.title ?? '霓虹之潮'}</span>
+              <span className={styles.outlineEditHint}>编辑</span>
+            </button>
           )}
         </div>
 
-        <nav className={styles.treeNav} aria-label="故事层级结构">
-          {renderTree(treeData)}
-        </nav>
+        <div className={styles.treeWrap}>
+          <svg className={styles.branchSvg} viewBox={`0 0 320 ${Math.max(220, visibleNodes.length * 48)}`} preserveAspectRatio="none" aria-hidden="true">
+            {visibleNodes
+              .filter((item) => item.parentId)
+              .map((item) => {
+                const childIndex = visibleNodes.findIndex((node) => node.node.id === item.node.id);
+                const parentIndex = visibleNodes.findIndex((node) => node.node.id === item.parentId);
+                if (parentIndex < 0 || childIndex < 0) {
+                  return null;
+                }
+                const startX = visibleNodes[parentIndex].depth * 28 + 30;
+                const startY = parentIndex * 48 + 24;
+                const endX = item.depth * 28 + 30;
+                const endY = childIndex * 48 + 24;
+                return (
+                  <path
+                    key={`${item.parentId}-${item.node.id}`}
+                    d={`M ${startX} ${startY} C ${startX + 20} ${startY}, ${endX - 20} ${endY}, ${endX} ${endY}`}
+                    className={styles.branchPath}
+                  />
+                );
+              })}
+          </svg>
+
+          <nav className={styles.treeList} aria-label="故事分支树">
+            {visibleNodes.map(({ node, depth }) => {
+              const isSelected = selectedNode?.id === node.id;
+              const hasChildren = node.children.length > 0;
+              const isExpanded = expandedNodes.has(node.id);
+              return (
+                <div key={node.id} className={styles.treeRow} style={{ paddingLeft: `${depth * 24 + 12}px` }}>
+                  <div className={styles.treeNodeWrap}>
+                    {hasChildren ? (
+                      <button
+                        type="button"
+                        className={`${styles.expandBtn} ${isExpanded ? styles.expanded : ''}`}
+                        aria-label={isExpanded ? '折叠节点' : '展开节点'}
+                        onClick={() => toggleExpand(node.id)}
+                      >
+                        ▸
+                      </button>
+                    ) : (
+                      <span className={styles.expandPlaceholder} />
+                    )}
+                    <button
+                      type="button"
+                      className={`${styles.treeNode} ${isSelected ? styles.activeNode : ''}`}
+                      onClick={() => setSelectedNodeId(node.id)}
+                    >
+                      <span className={styles.nodeChip} style={{ background: typeColors[node.type] }}>{typeIcons[node.type]}</span>
+                      <span className={styles.nodeText}>{node.title}</span>
+                      <span className={`${styles.roleBadge} ${node.timelineRole === 'branch' ? styles.branch : styles.main}`}>
+                        {node.timelineRole === 'branch' ? node.branchLabel ?? '支线' : '主线'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </nav>
+        </div>
       </Panel>
 
-      <div className={styles.editorArea}>
+      <main className={styles.centerStage}>
+        <header className={styles.hero}>
+          <div className={styles.heroText}>
+            <p>CYBER NARRATIVE STUDIO</p>
+            <h2>{selectedNode?.title ?? '请选择节点开始创作'}</h2>
+            <div className={styles.heroBadges}>
+              <span>{selectedNode?.timelineRole === 'branch' ? selectedNode.branchLabel ?? '支线' : '主线'}</span>
+              <span>{selectedNode?.type ? typeIcons[selectedNode.type] : 'EP'}</span>
+              <span>{selectedAnchorCards.length} 锚点</span>
+              <span>{selectedLinkedCards.length} 设定引用</span>
+            </div>
+          </div>
+          <svg className={styles.heroVector} viewBox="0 0 220 120" aria-hidden="true">
+            <defs>
+              <linearGradient id="heroLine" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#ff6a59" />
+                <stop offset="50%" stopColor="#7f6cff" />
+                <stop offset="100%" stopColor="#2dd4bf" />
+              </linearGradient>
+            </defs>
+            <circle cx="40" cy="60" r="8" fill="#ff6a59" />
+            <circle cx="108" cy="30" r="8" fill="#7f6cff" />
+            <circle cx="184" cy="70" r="8" fill="#2dd4bf" />
+            <path d="M 40 60 C 72 48, 84 42, 108 30" stroke="url(#heroLine)" strokeWidth="3" fill="none" />
+            <path d="M 108 30 C 136 38, 164 54, 184 70" stroke="url(#heroLine)" strokeWidth="3" fill="none" />
+          </svg>
+        </header>
+
         {selectedNode ? (
-          <div className={styles.editor}>
-            <header className={styles.editorHeader}>
-              <div className={styles.editorTitleRow}>
-                <span className={styles.editorType} style={{ color: typeColors[selectedNode.type] }}>
-                  {typeIcons[selectedNode.type]}
-                </span>
-                <h2 className={styles.editorTitle}>{selectedNode.title}</h2>
-              </div>
-              <div className={styles.editorActions}>
-                <Button variant="secondary" size="sm">预览</Button>
-                <Button variant="primary" size="sm">已自动保存</Button>
-              </div>
-            </header>
+          <section className={styles.editorGrid}>
+            <Card variant="glass" className={styles.editorCard}>
+              <h4>叙事内容</h4>
+              <label htmlFor="node-title">标题</label>
+              <input
+                id="node-title"
+                className={styles.fieldInput}
+                value={selectedNode.title}
+                onChange={(event) => updateSelectedNode((node) => ({ ...node, title: event.target.value }))}
+              />
 
-            <div className={styles.editorContent}>
-              <div className={styles.editorField}>
-                <label htmlFor="title-input">标题</label>
-                <input
-                  id="title-input"
-                  type="text"
-                  value={selectedNode.title}
-                  className={styles.editorInput}
-                  onChange={(event) => handleTitleChange(event.target.value)}
-                />
+              <label htmlFor="node-role">叙事角色</label>
+              <select
+                id="node-role"
+                className={styles.fieldInput}
+                value={selectedNode.timelineRole ?? 'main'}
+                onChange={(event) =>
+                  updateSelectedNode((node) => ({
+                    ...node,
+                    timelineRole: event.target.value === 'branch' ? 'branch' : 'main',
+                    branchLabel: event.target.value === 'branch' ? node.branchLabel ?? '支线' : undefined,
+                  }))
+                }
+              >
+                <option value="main">主线</option>
+                <option value="branch">支线</option>
+              </select>
+
+              <div className={styles.quickActions}>
+                <Button type="button" variant="secondary" size="sm" onClick={createBranchFromSelected}>从此处分叉</Button>
+                <Button type="button" variant="ghost" size="sm" onClick={addNodeFromSelection}>新增子节点</Button>
               </div>
 
-              <div className={styles.editorField}>
-                <label htmlFor="desc-input">描述</label>
-                <textarea id="desc-input" className={styles.editorTextarea} placeholder="补充这一节点的描述..." rows={4} />
+              <label htmlFor="node-description">冲突描述</label>
+              <textarea
+                id="node-description"
+                className={styles.fieldArea}
+                rows={3}
+                value={selectedNode.description ?? ''}
+                onChange={(event) => updateSelectedNode((node) => ({ ...node, description: event.target.value }))}
+              />
+
+              <label htmlFor="node-content">正文</label>
+              <textarea
+                id="node-content"
+                className={styles.fieldAreaTall}
+                rows={7}
+                value={selectedNode.content ?? ''}
+                onChange={(event) => updateSelectedNode((node) => ({ ...node, content: event.target.value }))}
+                placeholder="在这里进行故事线创作，支持 @ 方式引用设定卡。"
+              />
+            </Card>
+
+            <Card variant="glass" className={styles.editorCard}>
+              <h4>锚点事件</h4>
+              <div className={styles.rowActions}>
+                <Button type="button" size="sm" variant="secondary" onClick={createAnchorEvent}>新建锚点事件</Button>
+                <select
+                  className={styles.inlineSelect}
+                  value={selectedAnchorEventId}
+                  onChange={(event) => setSelectedAnchorEventId(event.target.value)}
+                >
+                  <option value="">引用已有事件</option>
+                  {eventCards.map((card) => (
+                    <option key={card.id} value={card.id}>{card.title}</option>
+                  ))}
+                </select>
+                <Button type="button" size="sm" variant="ghost" onClick={() => addAnchorEvent(selectedAnchorEventId)}>添加</Button>
               </div>
 
-              <div className={styles.editorField}>
-                <label>正文内容</label>
-                <div className={styles.richEditor}>
-                  <div className={styles.richToolbar}>
-                    <button className={styles.toolbarBtn} aria-label="加粗">
-                      <strong>B</strong>
-                    </button>
-                    <button className={styles.toolbarBtn} aria-label="斜体">
-                      <em>I</em>
-                    </button>
-                    <button className={styles.toolbarBtn} aria-label="插入链接">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                      </svg>
-                    </button>
-                    <div className={styles.toolbarDivider} />
-                    <button className={styles.toolbarBtn} aria-label="引用设定">
-                      @
-                    </button>
+              <div className={styles.pillList}>
+                {selectedAnchorCards.map((card) => (
+                  <span key={card.id} className={styles.anchorPill}>
+                    {card.title}
+                    <button type="button" onClick={() => removeAnchorEvent(card.id)} aria-label={`移除锚点 ${card.title}`}>×</button>
+                  </span>
+                ))}
+                {selectedAnchorCards.length === 0 && <p className={styles.emptyHint}>暂无锚点事件</p>}
+              </div>
+
+              <h4>事件绑定（多分支/多设定）</h4>
+              <div className={styles.rowActions}>
+                <select
+                  className={styles.inlineSelect}
+                  value={selectedBindingEventId}
+                  onChange={(event) => setSelectedBindingEventId(event.target.value)}
+                >
+                  <option value="">选择一个锚点事件</option>
+                  {selectedAnchorCards.map((card) => (
+                    <option key={card.id} value={card.id}>{card.title}</option>
+                  ))}
+                </select>
+                <Button type="button" size="sm" variant="ghost" onClick={() => ensureBinding(selectedBindingEventId)}>绑定编辑</Button>
+              </div>
+
+              {(selectedNode.eventBindings ?? []).map((binding) => {
+                const eventCard = settingCards.find((card) => card.id === binding.eventCardId);
+                if (!eventCard) {
+                  return null;
+                }
+                return (
+                  <div key={binding.eventCardId} className={styles.bindingCard}>
+                    <div className={styles.bindingHeader}>
+                      <strong>{eventCard.title}</strong>
+                      <button type="button" onClick={() => removeBinding(binding.eventCardId)}>移除</button>
+                    </div>
+                    <p>关联分支</p>
+                    <div className={styles.checkWrap}>
+                      {branchNodes.map((branch) => (
+                        <label key={branch.id}>
+                          <input
+                            type="checkbox"
+                            checked={binding.branchNodeIds.includes(branch.id)}
+                            onChange={() => toggleBindingBranch(binding.eventCardId, branch.id)}
+                          />
+                          {branch.branchLabel ?? branch.title}
+                        </label>
+                      ))}
+                    </div>
+                    <p>关联设定</p>
+                    <div className={styles.checkWrap}>
+                      {settingCards
+                        .filter((card) => card.type !== 'event')
+                        .map((card) => (
+                          <label key={card.id}>
+                            <input
+                              type="checkbox"
+                              checked={binding.linkedSettingCardIds.includes(card.id)}
+                              onChange={() => toggleBindingSetting(binding.eventCardId, card.id)}
+                            />
+                            {card.title}
+                          </label>
+                        ))}
+                    </div>
                   </div>
-                  <textarea className={styles.richContent} placeholder="在这里写作，输入 @ 可以快速引用设定卡片..." rows={8} />
-                </div>
-              </div>
-
-              {selectedNode.type === 'shot' && (
-                <div className={styles.editorField}>
-                  <label>拍次列表</label>
-                  <div className={styles.takesList}>
-                    {selectedNode.children.map((take, i) => (
-                      <div key={take.id} className={`${styles.takeItem} ${take.isSelected ? styles.activeTake : ''}`}>
-                        <span className={styles.takeNumber}>T{i + 1}</span>
-                        <span className={styles.takeName}>{take.title}</span>
-                        {take.isSelected && <span className={styles.activeTag}>已采用</span>}
-                        <button className={styles.selectTake} aria-label="设为采用" onClick={() => selectTake(take.id)}>
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <polyline points="20,6 9,17 4,12" />
-                          </svg>
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
+                );
+              })}
+            </Card>
+          </section>
         ) : (
-          <div className={styles.emptyEditor}>
-            <div className={styles.emptyContent}>
-              <div className={styles.emptyIcon}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                  <path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-                </svg>
-              </div>
-              <h3>请选择一个节点开始编辑</h3>
-              <p>从左侧结构树选择集、场景、镜头或拍次</p>
-            </div>
-          </div>
+          <div className={styles.emptyState}>请选择一个节点开始创作</div>
         )}
-      </div>
+      </main>
 
-      <Panel side="right" width="300px" className={styles.referencesPanel}>
+      <Panel side="right" width="360px" className={styles.rightPanel}>
         <div className={styles.panelHeader}>
-          <h3>设定引用</h3>
+          <div>
+            <p className={styles.panelEyebrow}>Links & AI</p>
+            <h3>设定与引导</h3>
+          </div>
+          <Button type="button" size="sm" variant="secondary" onClick={generateAiSuggestions}>手动触发 AI</Button>
         </div>
 
-        <div className={styles.referenceSection}>
-          <h4>已关联设定</h4>
-          <div className={styles.linkedSettings}>
-            <Card variant="outline" padding="sm" className={styles.linkedCard}>
-              <div className={styles.linkedCardHeader}>
-                <span className={styles.linkedDot} style={{ background: 'var(--coral-400)' }} />
-                <span className={styles.linkedTitle}>林知夏</span>
-              </div>
-              <span className={styles.linkedType}>角色</span>
-            </Card>
-            <Card variant="outline" padding="sm" className={styles.linkedCard}>
-              <div className={styles.linkedCardHeader}>
-                <span className={styles.linkedDot} style={{ background: 'var(--teal-400)' }} />
-                <span className={styles.linkedTitle}>东港博物馆</span>
-              </div>
-              <span className={styles.linkedType}>地点</span>
-            </Card>
+        <Card variant="outline" className={styles.sideCard}>
+          <h4>设定引用</h4>
+          <div className={styles.rowActions}>
+            <select
+              className={styles.inlineSelect}
+              value={selectedReferenceCardId}
+              onChange={(event) => setSelectedReferenceCardId(event.target.value)}
+            >
+              <option value="">引用已有设定</option>
+              {settingCards
+                .filter((card) => card.type !== 'event')
+                .map((card) => (
+                  <option key={card.id} value={card.id}>{card.title}</option>
+                ))}
+            </select>
+            <Button type="button" size="sm" variant="ghost" onClick={() => addLinkedSetting(selectedReferenceCardId)}>添加</Button>
           </div>
-          <Button variant="ghost" size="sm" className={styles.addRefBtn}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            添加引用
-          </Button>
-        </div>
 
-        <div className={styles.referenceSection}>
-          <h4>素材</h4>
-          <div className={styles.assetGrid}>
-            <div className={styles.assetItem}>
-              <div className={styles.assetPreview} style={{ background: 'linear-gradient(135deg, var(--amber-200), var(--amber-300))' }}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                  <circle cx="8.5" cy="8.5" r="1.5" />
-                  <polyline points="21,15 16,10 5,21" />
-                </svg>
-              </div>
-              <span className={styles.assetName}>scene-01.jpg</span>
-            </div>
-            <div className={styles.assetItem}>
-              <div className={styles.assetPreview} style={{ background: 'linear-gradient(135deg, var(--violet-200), var(--violet-300))' }}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <polygon points="23,7 16,12 23,17 23,7" />
-                  <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
-                </svg>
-              </div>
-              <span className={styles.assetName}>take-01.mp4</span>
-            </div>
-            <button className={styles.addAsset}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-              <span>添加素材</span>
-            </button>
+          <div className={styles.quickCreateRow}>
+            <Button type="button" size="sm" variant="ghost" onClick={() => createAndLinkSetting('character')}>+ 角色卡</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => createAndLinkSetting('location')}>+ 地点卡</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => createAndLinkSetting('item')}>+ 道具卡</Button>
           </div>
-        </div>
 
-        <div className={styles.referenceSection}>
-          <h4>创作备注</h4>
-          <div className={styles.noteCard}>
-            <p>这一段建议增加冲突铺垫，让后续揭示更有爆发力。</p>
-            <span className={styles.noteMeta}>记录于 2 月 18 日</span>
+          <div className={styles.linkedList}>
+            {selectedLinkedCards.map((card) => (
+              <div key={card.id} className={styles.linkedItem}>
+                <span className={styles.linkedDot} style={{ background: card.color }} />
+                <div>
+                  <strong>{card.title}</strong>
+                  <small>{settingTypeLabel[card.type]}</small>
+                </div>
+                <button type="button" onClick={() => removeLinkedSetting(card.id)} aria-label={`移除 ${card.title}`}>×</button>
+              </div>
+            ))}
+            {selectedLinkedCards.length === 0 && <p className={styles.emptyHint}>暂无设定引用</p>}
           </div>
-        </div>
+        </Card>
+
+        <Card variant="outline" className={styles.sideCard}>
+          <h4>AI 引导建议（手动）</h4>
+          <div className={styles.aiList}>
+            {aiSuggestions.map((item) => (
+              <div key={item.id} className={styles.aiItem}>
+                <div>
+                  <strong>{item.title}</strong>
+                  <p>{item.detail}</p>
+                </div>
+                <div className={styles.aiActions}>
+                  <Button type="button" size="sm" variant="secondary" onClick={() => applySuggestion(item)} disabled={item.status !== 'pending'}>
+                    {item.status === 'accepted' ? '已采纳' : '采纳'}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setAiSuggestions((prev) => prev.map((value) => (value.id === item.id ? { ...value, status: 'dismissed' } : value)))}
+                    disabled={item.status !== 'pending'}
+                  >
+                    忽略
+                  </Button>
+                </div>
+              </div>
+            ))}
+            {aiSuggestions.length === 0 && <p className={styles.emptyHint}>点击“手动触发 AI”获取推进建议</p>}
+          </div>
+        </Card>
       </Panel>
     </div>
   );
