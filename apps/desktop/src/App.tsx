@@ -1,7 +1,7 @@
 import { useAppState } from './hooks/useAppState';
 import { useProjectData } from './hooks/useProjectData';
 import { AppShell } from './components/layout';
-import { HomeView, SettingView, CreateView, ProjectSetupView, RenameStoryDialog, NewStoryDialog, DeleteStoryDialog } from './views';
+import { HomeView, SettingView, OutlineView, ProjectSetupView, RenameStoryDialog, NewStoryDialog, DeleteStoryDialog } from './views';
 import { useState } from 'react';
 import './index.css';
 
@@ -44,7 +44,7 @@ function App() {
 
   const handleStorySelect = (id: string) => {
     selectStory(id);
-    setView('setting');
+    setView('outline');
   };
 
   const handleCreateStory = async (title: string) => {
@@ -52,7 +52,7 @@ function App() {
       setIsCreatingStory(true);
       const storyId = await createStory(title);
       selectStory(storyId);
-      setView('setting');
+      setView('outline');
       setIsNewStoryDialogOpen(false);
     } catch (error) {
       window.alert(error instanceof Error ? error.message : '创建故事失败');
@@ -259,12 +259,14 @@ function App() {
             onDeleteStory={handleDeleteStoryRequest}
           />
         );
-      case 'create':
+      case 'outline':
         return selectedStoryId ? (
-          <CreateView
-            key={`create-${selectedStoryId}`}
+          <OutlineView
+            key={`outline-${selectedStoryId}`}
             treeData={currentTree}
+            cards={currentCards}
             onTreeChange={(tree) => saveTreeData(selectedStoryId, tree)}
+            onNavigateSetting={() => setView('setting')}
           />
         ) : (
           <HomeView
