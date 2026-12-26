@@ -1,4 +1,4 @@
-import type { ProjectData, SettingCard, SettingLibrary, Story, TreeNode } from '../types';
+import type { OutlineWorkspace, ProjectData, SettingCard, SettingLibrary, Story, TreeNode } from '../types';
 
 export interface BootstrapState {
   needsSetup: boolean;
@@ -43,6 +43,7 @@ export interface ProjectDataRepository {
   updateStoryLibrary: (storyId: string, library: SettingLibrary) => Promise<void>;
   updateGlobalLibrary: (library: SettingLibrary) => Promise<void>;
   updateTree: (storyId: string, tree: TreeNode[]) => Promise<void>;
+  updateOutline: (storyId: string, outline: OutlineWorkspace) => Promise<void>;
   exportProject: () => Promise<ExportedProjectData>;
   exportStory: (storyId: string) => Promise<ExportedStoryData>;
   exportProjectToLocal: () => Promise<string>;

@@ -1,7 +1,8 @@
 import initSqlJs, { type Database } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { createDbBinaryStorage } from './dbStorage';
-import type { ProjectData, SettingCard, SettingLibrary, SettingTemplate, Story, TreeNode } from '../types';
+import { createEmptyOutlineWorkspace, normalizeOutlineWorkspace } from './outlineDefaults';
+import type { OutlineWorkspace, ProjectData, SettingCard, SettingLibrary, SettingTemplate, Story, TreeNode } from '../types';
 import type {
   BootstrapState,
   CreateStoryInput,
@@ -169,6 +170,7 @@ function normalizeProjectData(data: ProjectDataDateLike): ProjectData {
           settings: workspace.settings ?? [],
           tree: workspace.tree ?? [],
           library: normalizeLibrary(workspace.library),
+          outline: normalizeOutlineWorkspace((workspace as { outline?: unknown }).outline),
         },
       ])
     ),
@@ -238,7 +240,7 @@ function rowsToStories(db: Database): Story[] {
 }
 
 function rowsToWorkspaces(db: Database): ProjectData['workspaces'] {
-  const result = db.exec('SELECT story_id, settings_json, tree_json, library_json FROM workspaces');
+  const result = db.exec('SELECT story_id, settings_json, tree_json, library_json, outline_json FROM workspaces');
   const output: ProjectData['workspaces'] = {};
 
   if (!result[0]) {
@@ -252,12 +254,14 @@ function rowsToWorkspaces(db: Database): ProjectData['workspaces'] {
         settings: JSON.parse(String(row[1])) as SettingCard[],
         tree: JSON.parse(String(row[2])) as TreeNode[],
         library: normalizeLibrary(row[3] ? JSON.parse(String(row[3])) : EMPTY_LIBRARY),
+        outline: normalizeOutlineWorkspace(row[4] ? JSON.parse(String(row[4])) : createEmptyOutlineWorkspace()),
       };
     } catch {
       output[storyId] = {
         settings: [],
         tree: [],
         library: { ...EMPTY_LIBRARY },
+        outline: createEmptyOutlineWorkspace(),
       };
     }
   }
@@ -376,6 +380,7 @@ export class ProjectRepository implements ProjectDataRepository {
         settings_json TEXT NOT NULL,
         tree_json TEXT NOT NULL,
         library_json TEXT NOT NULL DEFAULT '{"tags":[],"categories":[]}',
+        outline_json TEXT NOT NULL DEFAULT '{}',
         FOREIGN KEY (story_id) REFERENCES stories(id) ON DELETE CASCADE
       );
     `);
@@ -391,10 +396,27 @@ export class ProjectRepository implements ProjectDataRepository {
       }
     }
 
+    try {
+      db.exec(`
+        ALTER TABLE workspaces
+        ADD COLUMN outline_json TEXT NOT NULL DEFAULT '{}';
+      `);
+    } catch (error) {
+      if (!(error instanceof Error) || !/duplicate column name/i.test(error.message)) {
+        throw error;
+      }
+    }
+
     db.exec(`
       UPDATE workspaces
       SET library_json='{"tags":[],"categories":[]}'
       WHERE library_json IS NULL OR TRIM(library_json)='';
+    `);
+
+    db.exec(`
+      UPDATE workspaces
+      SET outline_json='{}'
+      WHERE outline_json IS NULL OR TRIM(outline_json)='';
     `);
 
     const versionRow = db.exec("SELECT value FROM meta WHERE key='schema_version'");
@@ -451,9 +473,14 @@ export class ProjectRepository implements ProjectDataRepository {
       }
 
       for (const story of data.stories) {
-        const workspace = data.workspaces[story.id] ?? { settings: [], tree: [], library: { ...EMPTY_LIBRARY } };
+        const workspace = data.workspaces[story.id] ?? {
+          settings: [],
+          tree: [],
+          library: { ...EMPTY_LIBRARY },
+          outline: createEmptyOutlineWorkspace(),
+        };
         db.exec(
-          `INSERT INTO workspaces (story_id, settings_json, tree_json, library_json) VALUES (${sqlText(story.id)}, ${sqlText(JSON.stringify(workspace.settings))}, ${sqlText(JSON.stringify(workspace.tree))}, ${sqlText(JSON.stringify(normalizeLibrary(workspace.library)))})`
+          `INSERT INTO workspaces (story_id, settings_json, tree_json, library_json, outline_json) VALUES (${sqlText(story.id)}, ${sqlText(JSON.stringify(workspace.settings))}, ${sqlText(JSON.stringify(workspace.tree))}, ${sqlText(JSON.stringify(normalizeLibrary(workspace.library)))}, ${sqlText(JSON.stringify(normalizeOutlineWorkspace(workspace.outline)))})`
         );
       }
 
@@ -499,7 +526,7 @@ export class ProjectRepository implements ProjectDataRepository {
       `INSERT INTO stories (id, title, description, updated_at, cover_color) VALUES (${sqlText(story.id)}, ${sqlText(story.title)}, ${sqlText(story.description)}, ${sqlText(story.updatedAt.toISOString())}, ${sqlText(story.coverColor)})`
     );
     db.exec(
-      `INSERT INTO workspaces (story_id, settings_json, tree_json, library_json) VALUES (${sqlText(story.id)}, ${sqlText('[]')}, ${sqlText('[]')}, ${sqlText('{"tags":[],"categories":[]}')})`
+      `INSERT INTO workspaces (story_id, settings_json, tree_json, library_json, outline_json) VALUES (${sqlText(story.id)}, ${sqlText('[]')}, ${sqlText('[]')}, ${sqlText('{"tags":[],"categories":[]}')}, ${sqlText(JSON.stringify(createEmptyOutlineWorkspace()))})`
     );
 
     await this.persist(db);
@@ -601,6 +628,22 @@ export class ProjectRepository implements ProjectDataRepository {
     }
   }
 
+  async updateOutline(storyId: string, outline: OutlineWorkspace): Promise<void> {
+    const db = await this.getDb();
+    db.exec('BEGIN');
+    try {
+      db.exec(
+        `UPDATE workspaces SET outline_json = ${sqlText(JSON.stringify(normalizeOutlineWorkspace(outline)))} WHERE story_id = ${sqlText(storyId)}`
+      );
+      db.exec(`UPDATE stories SET updated_at = ${sqlText(new Date().toISOString())} WHERE id = ${sqlText(storyId)}`);
+      db.exec('COMMIT');
+      await this.persist(db);
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
   async exportProject(): Promise<ExportedProjectData> {
     const data = await this.load();
     return {
@@ -623,7 +666,12 @@ export class ProjectRepository implements ProjectDataRepository {
       schemaVersion: CURRENT_SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
       story,
-      workspace: data.workspaces[story.id] ?? { settings: [], tree: [], library: { ...EMPTY_LIBRARY } },
+      workspace: data.workspaces[story.id] ?? {
+        settings: [],
+        tree: [],
+        library: { ...EMPTY_LIBRARY },
+        outline: createEmptyOutlineWorkspace(),
+      },
     };
   }
 
@@ -674,7 +722,7 @@ export class ProjectRepository implements ProjectDataRepository {
         `INSERT INTO stories (id, title, description, updated_at, cover_color) VALUES (${sqlText(story.id)}, ${sqlText(story.title)}, ${sqlText(story.description)}, ${sqlText(story.updatedAt.toISOString())}, ${sqlText(story.coverColor)})`
       );
       db.exec(
-        `INSERT INTO workspaces (story_id, settings_json, tree_json, library_json) VALUES (${sqlText(story.id)}, ${sqlText(JSON.stringify(workspace.settings))}, ${sqlText(JSON.stringify(workspace.tree))}, ${sqlText(JSON.stringify(normalizeLibrary(workspace.library)))})`
+        `INSERT INTO workspaces (story_id, settings_json, tree_json, library_json, outline_json) VALUES (${sqlText(story.id)}, ${sqlText(JSON.stringify(workspace.settings))}, ${sqlText(JSON.stringify(workspace.tree))}, ${sqlText(JSON.stringify(normalizeLibrary(workspace.library)))}, ${sqlText(JSON.stringify(normalizeOutlineWorkspace(workspace.outline)))})`
       );
       db.exec('COMMIT');
     } catch (error) {

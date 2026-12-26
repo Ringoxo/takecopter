@@ -1,7 +1,7 @@
 import { useAppState } from './hooks/useAppState';
 import { useProjectData } from './hooks/useProjectData';
 import { AppShell } from './components/layout';
-import { HomeView, SettingView, CreateView, ProjectSetupView, RenameStoryDialog, NewStoryDialog, DeleteStoryDialog } from './views';
+import { HomeView, SettingView, CreateView, OutlineView, ProjectSetupView, RenameStoryDialog, NewStoryDialog, DeleteStoryDialog } from './views';
 import { useState } from 'react';
 import './index.css';
 
@@ -11,6 +11,7 @@ function App() {
     stories,
     getWorkspaceCards,
     getWorkspaceTree,
+    getWorkspaceOutline,
     getWorkspaceLibrary,
     getGlobalLibrary,
     createStory,
@@ -20,6 +21,7 @@ function App() {
     saveStoryLibrary,
     saveGlobalLibrary,
     saveTreeData,
+    saveOutlineData,
     exportProjectFile,
     exportStoryFile,
     backupLocalDatabase,
@@ -41,6 +43,7 @@ function App() {
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
   const [isNewStoryDialogOpen, setIsNewStoryDialogOpen] = useState(false);
   const [isCreatingStory, setIsCreatingStory] = useState(false);
+  const [lastStoryWorkspaceView, setLastStoryWorkspaceView] = useState<'setting' | 'create'>('setting');
 
   const handleStorySelect = (id: string) => {
     selectStory(id);
@@ -206,9 +209,26 @@ function App() {
     handleRenameStory(selectedStoryId);
   };
 
+  const handleViewChange = (nextView: 'home' | 'setting' | 'create' | 'outline') => {
+    if (currentView === 'setting' || currentView === 'create') {
+      setLastStoryWorkspaceView(currentView);
+    }
+
+    if (nextView === 'setting' || nextView === 'create') {
+      setLastStoryWorkspaceView(nextView);
+    }
+
+    setView(nextView);
+  };
+
+  const handleBackFromOutline = () => {
+    handleViewChange(lastStoryWorkspaceView);
+  };
+
   const renderView = () => {
     const currentCards = getWorkspaceCards(selectedStoryId);
     const currentTree = getWorkspaceTree(selectedStoryId);
+    const currentOutline = getWorkspaceOutline(selectedStoryId);
     const currentLibrary = getWorkspaceLibrary(selectedStoryId);
     const globalLibrary = getGlobalLibrary();
 
@@ -265,6 +285,32 @@ function App() {
             key={`create-${selectedStoryId}`}
             treeData={currentTree}
             onTreeChange={(tree) => saveTreeData(selectedStoryId, tree)}
+          />
+        ) : (
+          <HomeView
+            stories={stories}
+            onStorySelect={handleStorySelect}
+            onCreateStory={handleOpenCreateStoryDialog}
+            isCreatingStory={isCreatingStory}
+            onExportProject={exportProjectFile}
+            onBackupLocalDatabase={handleBackupLocalDatabase}
+            onRelinkLocalDatabase={handleRelinkLocalDatabase}
+            onImportProject={handleImportProject}
+            onOpenStoryFolder={handleOpenStoryFolder}
+            onOpenStoryDatabase={handleOpenStoryDatabase}
+            onExportStory={handleExportStory}
+            onRenameStory={handleRenameStory}
+            onDeleteStory={handleDeleteStoryRequest}
+          />
+        );
+      case 'outline':
+        return selectedStoryId ? (
+          <OutlineView
+            key={`outline-${selectedStoryId}`}
+            outline={currentOutline}
+            settingCards={currentCards}
+            onOutlineChange={(nextOutline) => saveOutlineData(selectedStoryId, nextOutline)}
+            onBack={handleBackFromOutline}
           />
         ) : (
           <HomeView
@@ -356,7 +402,7 @@ function App() {
     <>
       <AppShell
         currentView={currentView}
-        onViewChange={setView}
+        onViewChange={handleViewChange}
         saveStatus={saveStatus}
         inStoryWorkspace={inStoryWorkspace}
         storyTitle={getStoryTitle()}

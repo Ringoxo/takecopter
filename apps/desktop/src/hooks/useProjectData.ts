@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { projectRepository } from '../data/projectRepository';
 import { tauriRepository, isTauriRuntime } from '../data/tauriRepository';
-import type { ProjectData, SaveStatus, SettingCard, SettingLibrary, Story, TreeNode } from '../types';
+import { createEmptyOutlineWorkspace, normalizeOutlineWorkspace } from '../data/outlineDefaults';
+import type { OutlineWorkspace, ProjectData, SaveStatus, SettingCard, SettingLibrary, Story, TreeNode } from '../types';
 import type { BootstrapState, ExportedProjectData, ExportedStoryData, ProjectDataRepository } from '../data/repositoryTypes';
 
 interface UseProjectDataResult {
   stories: Story[];
   getWorkspaceCards: (storyId: string | null) => SettingCard[];
   getWorkspaceTree: (storyId: string | null) => TreeNode[];
+  getWorkspaceOutline: (storyId: string | null) => OutlineWorkspace;
   getWorkspaceLibrary: (storyId: string | null) => SettingLibrary;
   getGlobalLibrary: () => SettingLibrary;
   createStory: (title: string) => Promise<string>;
@@ -17,6 +19,7 @@ interface UseProjectDataResult {
   saveStoryLibrary: (storyId: string, library: SettingLibrary) => Promise<void>;
   saveGlobalLibrary: (library: SettingLibrary) => Promise<void>;
   saveTreeData: (storyId: string, tree: TreeNode[]) => Promise<void>;
+  saveOutlineData: (storyId: string, outline: OutlineWorkspace) => Promise<void>;
   exportProjectFile: () => Promise<void>;
   exportStoryFile: (storyId: string) => Promise<void>;
   backupLocalDatabase: () => Promise<void>;
@@ -209,6 +212,15 @@ export function useProjectData(): UseProjectDataResult {
     [repository, runMutation]
   );
 
+  const saveOutlineData = useCallback(
+    async (storyId: string, outline: OutlineWorkspace) => {
+      await runMutation(async () => {
+        await repository.updateOutline(storyId, normalizeOutlineWorkspace(outline));
+      });
+    },
+    [repository, runMutation]
+  );
+
   const saveStoryLibrary = useCallback(
     async (storyId: string, library: SettingLibrary) => {
       await runMutation(async () => {
@@ -368,6 +380,16 @@ export function useProjectData(): UseProjectDataResult {
     [workspaceTreeMap]
   );
 
+  const getWorkspaceOutline = useCallback(
+    (storyId: string | null) => {
+      if (!storyId) {
+        return createEmptyOutlineWorkspace();
+      }
+      return normalizeOutlineWorkspace(projectData.workspaces[storyId]?.outline);
+    },
+    [projectData.workspaces]
+  );
+
   const getWorkspaceLibrary = useCallback(
     (storyId: string | null) => {
       if (!storyId) {
@@ -386,6 +408,7 @@ export function useProjectData(): UseProjectDataResult {
     stories: projectData.stories,
     getWorkspaceCards,
     getWorkspaceTree,
+    getWorkspaceOutline,
     getWorkspaceLibrary,
     getGlobalLibrary,
     createStory,
@@ -395,6 +418,7 @@ export function useProjectData(): UseProjectDataResult {
     saveStoryLibrary,
     saveGlobalLibrary,
     saveTreeData,
+    saveOutlineData,
     exportProjectFile,
     exportStoryFile,
     backupLocalDatabase,

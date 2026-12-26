@@ -1,4 +1,8 @@
-export type ViewType = 'home' | 'setting' | 'create';
+import type { OutlineWorkspace } from './outline';
+
+export type ViewType = 'home' | 'setting' | 'create' | 'outline';
+
+export * from './outline';
 
 export interface Story {
   id: string;
@@ -140,6 +144,7 @@ export interface StoryWorkspace {
   settings: SettingCard[];
   tree: TreeNode[];
   library?: SettingLibrary;
+  outline?: OutlineWorkspace;
 }
 
 export interface ProjectData {

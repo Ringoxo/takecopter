@@ -1,5 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import type { ProjectData, SettingCard, SettingLibrary, SettingTemplate, Story, TreeNode } from '../types';
+import { normalizeOutlineWorkspace } from './outlineDefaults';
+import type { OutlineWorkspace, ProjectData, SettingCard, SettingLibrary, SettingTemplate, Story, TreeNode } from '../types';
 import type {
   BootstrapState,
   CreateStoryInput,
@@ -18,6 +19,7 @@ type SerializedWorkspace = {
   settings?: SettingCard[];
   tree?: TreeNode[];
   library?: unknown;
+  outline?: unknown;
 };
 
 interface SerializedProjectData {
@@ -153,6 +155,7 @@ function hydrateProjectData(data: SerializedProjectData): ProjectData {
           settings: workspace.settings ?? [],
           tree: workspace.tree ?? [],
           library: normalizeLibrary(workspace.library),
+          outline: normalizeOutlineWorkspace(workspace.outline),
         },
       ])
     ),
@@ -246,6 +249,10 @@ class TauriRepository implements ProjectDataRepository {
 
   async updateTree(storyId: string, tree: TreeNode[]): Promise<void> {
     await invoke('update_tree', { storyId, tree });
+  }
+
+  async updateOutline(storyId: string, outline: OutlineWorkspace): Promise<void> {
+    await invoke('update_outline', { storyId, outline });
   }
 
   async exportProject(): Promise<ExportedProjectData> {

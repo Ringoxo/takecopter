@@ -98,6 +98,12 @@ pub struct Workspace {
     pub tree: Vec<serde_json::Value>,
     #[serde(default = "default_library")]
     pub library: SettingLibrary,
+    #[serde(default = "default_outline")]
+    pub outline: serde_json::Value,
+}
+
+fn default_outline() -> serde_json::Value {
+    serde_json::json!({})
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -345,7 +351,8 @@ fn open_story_db(path: &Path) -> Result<Connection, String> {
         id INTEGER PRIMARY KEY,
         settings_json TEXT NOT NULL,
         tree_json TEXT NOT NULL,
-        library_json TEXT NOT NULL DEFAULT '{\"tags\":[],\"categories\":[]}'
+        library_json TEXT NOT NULL DEFAULT '{\"tags\":[],\"categories\":[]}',
+        outline_json TEXT NOT NULL DEFAULT '{}'
       );
       ",
     )
@@ -356,6 +363,11 @@ fn open_story_db(path: &Path) -> Result<Connection, String> {
     [],
   );
 
+    let _ = conn.execute(
+        "ALTER TABLE workspace ADD COLUMN outline_json TEXT NOT NULL DEFAULT '{}'",
+        [],
+    );
+
     Ok(conn)
 }
 
@@ -365,25 +377,27 @@ fn read_workspace(path: &Path) -> Result<Workspace, String> {
             settings: vec![],
             tree: vec![],
             library: default_library(),
+            outline: default_outline(),
         });
     }
 
     let conn = open_story_db(path)?;
     let row = conn
         .query_row(
-            "SELECT settings_json, tree_json, library_json FROM workspace WHERE id = 1",
+            "SELECT settings_json, tree_json, library_json, outline_json FROM workspace WHERE id = 1",
             [],
             |row| {
                 let settings_json: String = row.get(0)?;
                 let tree_json: String = row.get(1)?;
                 let library_json: Option<String> = row.get(2)?;
-                Ok((settings_json, tree_json, library_json))
+                let outline_json: Option<String> = row.get(3)?;
+                Ok((settings_json, tree_json, library_json, outline_json))
             },
         )
         .optional()
         .map_err(|error| format!("读取故事工作区失败: {error}"))?;
 
-    if let Some((settings_json, tree_json, library_json)) = row {
+    if let Some((settings_json, tree_json, library_json, outline_json)) = row {
         let settings = serde_json::from_str::<Vec<serde_json::Value>>(&settings_json)
             .map_err(|error| format!("解析故事设定失败: {error}"))?;
         let tree = serde_json::from_str::<Vec<serde_json::Value>>(&tree_json)
@@ -394,16 +408,24 @@ fn read_workspace(path: &Path) -> Result<Workspace, String> {
                 serde_json::from_str::<SettingLibrary>(raw).unwrap_or_else(|_| default_library())
             })
             .unwrap_or_else(default_library);
+        let outline = outline_json
+            .as_deref()
+            .map(|raw| {
+                serde_json::from_str::<serde_json::Value>(raw).unwrap_or_else(|_| default_outline())
+            })
+            .unwrap_or_else(default_outline);
         Ok(Workspace {
             settings,
             tree,
             library,
+            outline,
         })
     } else {
         Ok(Workspace {
             settings: vec![],
             tree: vec![],
             library: default_library(),
+            outline: default_outline(),
         })
     }
 }
@@ -415,11 +437,13 @@ fn write_workspace(path: &Path, workspace: &Workspace) -> Result<(), String> {
     let tree_json = serde_json::to_string(&workspace.tree).map_err(|error| error.to_string())?;
     let library_json =
         serde_json::to_string(&workspace.library).map_err(|error| error.to_string())?;
+    let outline_json =
+        serde_json::to_string(&workspace.outline).map_err(|error| error.to_string())?;
 
     conn
     .execute(
-      "INSERT INTO workspace (id, settings_json, tree_json, library_json) VALUES (1, ?1, ?2, ?3) ON CONFLICT(id) DO UPDATE SET settings_json = excluded.settings_json, tree_json = excluded.tree_json, library_json = excluded.library_json",
-      params![settings_json, tree_json, library_json],
+      "INSERT INTO workspace (id, settings_json, tree_json, library_json, outline_json) VALUES (1, ?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET settings_json = excluded.settings_json, tree_json = excluded.tree_json, library_json = excluded.library_json, outline_json = excluded.outline_json",
+      params![settings_json, tree_json, library_json, outline_json],
     )
     .map_err(|error| format!("写入故事工作区失败: {error}"))?;
     Ok(())
@@ -659,6 +683,7 @@ pub fn create_story(
         settings: vec![],
         tree: vec![],
         library: default_library(),
+        outline: default_outline(),
     };
     write_workspace(&story_db_path(&root, &folder_name), &workspace)?;
 
@@ -758,6 +783,7 @@ pub fn update_settings(
         settings,
         tree: current.tree,
         library: current.library,
+        outline: current.outline,
     };
     write_workspace(&story_db_path(&root, &entry.folder_name), &next)?;
 
@@ -783,6 +809,7 @@ pub fn update_tree(
         settings: current.settings,
         tree,
         library: current.library,
+        outline: current.outline,
     };
     write_workspace(&story_db_path(&root, &entry.folder_name), &next)?;
 
@@ -805,6 +832,27 @@ pub fn update_story_library(
 
     let mut current = read_workspace(&story_db_path(&root, &entry.folder_name))?;
     current.library = library;
+    write_workspace(&story_db_path(&root, &entry.folder_name), &current)?;
+
+    entry.story.updated_at = now_rfc3339();
+    write_manifest(&root, &manifest)
+}
+
+#[tauri::command]
+pub fn update_outline(
+    app: AppHandle,
+    state: State<ProjectState>,
+    story_id: String,
+    outline: serde_json::Value,
+) -> Result<(), String> {
+    let root = require_active_root(&app, &state)?;
+    let mut manifest = read_manifest(&root)?;
+    let Some(entry) = find_story_entry_mut(&mut manifest, &story_id) else {
+        return Err("故事不存在".to_string());
+    };
+
+    let mut current = read_workspace(&story_db_path(&root, &entry.folder_name))?;
+    current.outline = outline;
     write_workspace(&story_db_path(&root, &entry.folder_name), &current)?;
 
     entry.story.updated_at = now_rfc3339();
@@ -951,6 +999,7 @@ pub fn import_project(
                 settings: vec![],
                 tree: vec![],
                 library: default_library(),
+                outline: default_outline(),
             });
         write_workspace(&story_db_path(&root, &entry.folder_name), &workspace)?;
     }
